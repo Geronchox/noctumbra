@@ -11,12 +11,14 @@ import {
   Platform,
 } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useConversation } from '../../../hooks/useConversation';
 import { COLORS } from '../../../lib/constants';
 import { Message } from '../../../types';
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const insets = useSafeAreaInsets();
   const { messages, loading, sending, sendMessage } = useConversation(id);
   const [inputText, setInputText] = useState<string>('');
   const flatListRef = useRef<FlatList<Message>>(null);
@@ -78,11 +80,11 @@ export default function ChatScreen() {
           data={messages}
           renderItem={renderItem}
           keyExtractor={keyExtractor}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, { paddingTop: insets.top + 16 }]}
           style={styles.list}
         />
 
-        <View style={styles.inputContainer}>
+        <View style={[styles.inputContainer, { paddingBottom: insets.bottom + 8, paddingLeft: 12 + insets.left, paddingRight: 12 + insets.right }]}>
           <TextInput
             style={styles.input}
             value={inputText}

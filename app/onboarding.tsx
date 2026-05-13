@@ -1,9 +1,11 @@
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../lib/constants';
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   return (
     <View style={styles.container}>
@@ -16,7 +18,7 @@ export default function OnboardingScreen() {
           Sin juicios. Sin respuestas fáciles. Solo claridad.
         </Text>
       </View>
-      <View style={styles.footer}>
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 32 }]}>
         <Pressable
           style={({ pressed }) => [styles.button, { opacity: pressed ? 0.8 : 1 }]}
           onPress={() => router.push('/auth')}>
@@ -33,8 +35,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
     justifyContent: 'space-between',
     paddingHorizontal: 32,
-    paddingTop: 120,
-    paddingBottom: 80,
+    paddingTop: 64,
   },
   content: {
     alignItems: 'center',

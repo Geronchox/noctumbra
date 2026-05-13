@@ -10,11 +10,15 @@ import {
   Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../../lib/supabase';
 import { COLORS } from '../../lib/constants';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function NewConversationScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const [title, setTitle] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,15 +28,13 @@ export default function NewConversationScreen() {
     setLoading(true);
 
     try {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-
-      if (sessionError || !sessionData.session) {
+      if (!user) {
         setError('No se pudo obtener la sesión.');
         setLoading(false);
         return;
       }
 
-      const userId = sessionData.session.user.id;
+      const userId = user.id;
       const conversationTitle = title.trim() || 'Nueva conversación';
 
       const { data, error: insertError } = await supabase
@@ -51,7 +53,7 @@ export default function NewConversationScreen() {
         return;
       }
 
-      router.push(`/(main)/chat/${data.id}`);
+      router.replace(`/(main)/chat/${data.id}`);
     } catch (err) {
       console.error('Error creating conversation:', err);
       setError('Ocurrió un error inesperado.');
@@ -67,7 +69,7 @@ export default function NewConversationScreen() {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
     >
       <View style={styles.container}>
-        <View style={styles.content}>
+        <View style={[styles.content, { paddingTop: insets.top + 24, paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right }]}>
           <Text style={styles.label}>Nombre de la conversación</Text>
           <TextInput
             style={styles.input}

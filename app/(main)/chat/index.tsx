@@ -1,23 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, FlatList, StyleSheet, ActivityIndicator, Pressable, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../../../lib/supabase';
 import { COLORS } from '../../../lib/constants';
 import type { Conversation } from '../../../types';
+import { useAuth } from '../../../hooks/useAuth';
 
 export default function ChatHistoryScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetchConversations();
-  }, []);
+  }, [user]);
 
   async function fetchConversations() {
     setLoading(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         setConversations([]);
         setLoading(false);
@@ -99,9 +102,9 @@ export default function ChatHistoryScreen() {
         renderItem={renderItem}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={renderEmptyState}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingTop: insets.top + 16 }]}
       />
-      <TouchableOpacity style={styles.fab} onPress={handleNewConversation}>
+      <TouchableOpacity style={[styles.fab, { bottom: insets.bottom + 24, right: insets.right + 24 }]} onPress={handleNewConversation}>
         <Text style={styles.fabIcon}>+</Text>
       </TouchableOpacity>
     </View>
@@ -115,6 +118,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     flexGrow: 1,
+    paddingHorizontal: 16,
   },
   loadingContainer: {
     flex: 1,

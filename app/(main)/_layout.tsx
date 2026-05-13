@@ -6,6 +6,8 @@ export default function MainLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
+        gestureEnabled: true,
+        animation: 'slide_from_right',
       }}>
       <Stack.Screen name="chat" />
       <Stack.Screen name="new" />

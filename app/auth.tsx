@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 import { COLORS } from '../lib/constants';
 import Input from '../components/ui/Input';
@@ -10,6 +11,7 @@ type AuthMode = 'login' | 'register';
 
 export default function AuthScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -67,7 +69,9 @@ export default function AuthScreen() {
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}
+        keyboardShouldPersistTaps="handled">
         <View style={styles.content}>
           <Text style={styles.title}>Umbra</Text>
 
@@ -120,7 +124,6 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: 32,
-    paddingVertical: 48,
   },
   content: {
     width: '100%',
@@ -137,7 +140,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 14,
-    color: #FF6B6B,
+    color: "#FF6B6B",
     textAlign: 'center',
     marginTop: 16,
     marginBottom: 8,
