@@ -2,75 +2,82 @@
 
 ## Project
 
-Umbra — Expo/React Native mobile app for personal reflection. AI acts as a mirror, not a chatbot.
+Umbra — Expo/React Native app for personal reflection. The AI acts as a thinking partner, not a chatbot. Built with Expo SDK 54, Expo Router, Supabase, and Google Gemini.
 
-Read `INIT.md` for the full spec (screens, DB schema, system prompt, navigation flow).
+Read `INIT.md` for full spec (DB schema, types, navigation flow, system prompt).
 
 ## Stack
 
 | Layer | Tech |
 |-------|------|
-| Frontend | Expo / React Native |
+| Frontend | Expo SDK 54 / React Native |
 | Routing | Expo Router (file-based) |
 | Backend/Auth/DB | Supabase |
-| AI | Google Gemini 2.5 Flash or Flash-Lite |
+| Session Storage | expo-secure-store |
+| AI | Google Gemini 2.5 Flash Lite |
 | Language | TypeScript — no exceptions |
 
 ## Hard Rules
 
-- **MVP scope only.** If it's not in `INIT.md`, it doesn't exist yet. No memory between conversations, no categories/tags, no auto-summaries, no adaptive AI, no extra screens.
-- **Strict folder structure.** Do not create files outside the paths defined in `INIT.md`.
-- **No client-side auth logic.** Supabase Auth handles the full session lifecycle. Do not add redundant auth validation.
-- **No redundant client-side validation** for what Supabase RLS already covers.
+- **Do not install new packages.** The dependency tree is stable. Do not touch `package.json`, `babel.config.js`, `tsconfig.json`, or `app.json`.
+- **Do not use `StyleSheet.create()` with theme-dependent values.** All colors come from `useTheme()` at runtime. Build stylesheets inside the component function or use inline styles for themed values.
+- **No hardcoded hex colors** anywhere in the codebase except the danger red `'#FF6B6B'` in settings.
+- **Zero references to `COLORS`** from `lib/constants.ts` after the theme refactor. That export no longer exists.
 - **`SYSTEM_PROMPT`** lives as a single constant in `lib/gemini.ts`. Do not modify without explicit instruction.
+- **No client-side auth logic.** Supabase Auth handles the full session lifecycle.
 - **Code style:** explicit and verbose. No unnecessary abstractions.
 
 ## Architecture
-
-```
-app/                          # Expo Router file-based routes
-├── _layout.tsx               # Root layout — manages auth state
+app/
+├── _layout.tsx               # Root layout — wraps everything in ThemeProvider + manages auth state
 ├── index.tsx                 # Redirects based on session
-├── onboarding.tsx            # Screen 1: what is Umbra + enter button
-├── auth.tsx                  # Screen 2: Supabase Auth login/register
-└── (main)/                   # Authenticated area (requires session)
-    ├── _layout.tsx
-    ├── new.tsx               # Create new conversation
-    └── chat/
-        ├── index.tsx         # Screen 3: conversation history list
-        └── [id].tsx          # Screen 4: specific conversation with AI
-
-components/ui/                # Button.tsx, Input.tsx
-components/chat/              # MessageBubble.tsx, MessageInput.tsx
-
+├── onboarding.tsx            # What is Umbra + enter button
+├── auth.tsx                  # Supabase Auth login/register
+└── (main)/
+├── _layout.tsx           # Stack: contains Tabs + settings screen
+├── settings.tsx          # Settings screen (pushed on Stack, has swipe back)
+└── home.tsx              # Main screen: header + recent conversations + FAB
+chat/
+└── [id].tsx              # Specific conversation with AI
+contexts/
+└── ThemeContext.tsx          # Theme provider + useTheme() hook
 lib/
 ├── supabase.ts               # Supabase client
 ├── gemini.ts                 # Gemini client + SYSTEM_PROMPT constant
-└── constants.ts              # Colors, strings, global config
-
+├── theme.ts                  # DARK_THEME and LIGHT_THEME objects + Theme type
+└── constants.ts              # Non-color constants only (COLORS removed)
 hooks/
 ├── useAuth.ts                # Session management
 └── useConversation.ts        # Message/conversation logic
-
 types/index.ts                # Global types (Message, Conversation)
-```
+components/
+├── ui/
+│   ├── Button.tsx
+│   └── Input.tsx
+└── chat/
+├── MessageBubble.tsx
+└── MessageInput.tsx
 
 ## Navigation Flow
-
-```
 App opens
-  ├── No session → onboarding → auth → (main)
-  └── Has session → (main) → chat/index (history) → new.tsx or chat/[id].tsx
-```
+├── No session → onboarding → auth → (main)
+└── Has session → (main)
+│
+Stack
+├── Tabs
+│   ├── home.tsx      ← main screen
+│   └── + button      ← creates conversation, navigates to chat/[id]
+└── settings.tsx      ← pushed on stack, router.push('/(main)/settings')
+│
+chat/[id].tsx
+
+## Theme System
+
+- `lib/theme.ts` exports `DARK_THEME`, `LIGHT_THEME`, and the `Theme` type.
+- `contexts/ThemeContext.tsx` provides `theme`, `themeKey`, and `toggleTheme()`.
+- Theme preference is persisted in `expo-secure-store` under the key `'umbra_theme'`.
+- Every component reads colors via `const { theme } = useTheme()`.
 
 ## DB Schema
 
-Two tables in Supabase with RLS policies — see `INIT.md` for full SQL. Key point: `user_id` on `conversations` and `conversation_id` on `messages` are the ownership boundaries enforced by RLS.
-
-## Build Order
-
-Build screens in this order — do not skip ahead:
-1. `app/onboarding.tsx`
-2. `app/auth.tsx`
-3. `app/(main)/chat/index.tsx`
-4. `app/(main)/chat/[id].tsx`
+Two tables with RLS — see `INIT.md` for full SQL. `user_id` on `conversations` and `conversation_id` on `messages` are the ownership boundaries enforced by RLS.

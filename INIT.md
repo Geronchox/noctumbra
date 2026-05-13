@@ -2,19 +2,20 @@
 
 ## Qué es este proyecto
 
-Umbra es una app móvil de reflexión personal. La IA actúa como espejo — ayuda al usuario a verse desde afuera, con perspectiva filosófica y escucha activa. No es un chatbot genérico.
+Umbra es una app móvil de reflexión personal. La IA actúa como compañero de pensamiento — ayuda al usuario a ver sus propios pensamientos con más claridad. No es un chatbot genérico ni un coach motivacional.
 
 ---
 
 ## Reglas que siempre debés seguir
 
-- Respetar estrictamente la estructura de carpetas definida abajo. No crear archivos en ubicaciones distintas.
-- No implementar nada fuera del MVP. Si algo no está en este documento, no existe todavía.
+- Respetar estrictamente la estructura de carpetas definida abajo.
 - Todo el código en TypeScript. Sin excepciones.
+- No agregar dependencias nuevas. El árbol de Expo SDK 54 es frágil — cualquier paquete mal versionado rompe todo.
 - No inventar lógica de auth. Supabase Auth maneja todo el ciclo de sesión.
 - No agregar validaciones redundantes en el cliente para lo que ya cubre RLS.
 - El modelo de Gemini va en una sola constante en `lib/gemini.ts`, fácilmente intercambiable.
 - Código explícito y verboso. Sin abstracciones innecesarias.
+- Todos los colores vienen de `useTheme()`. Ningún color hardcodeado salvo `'#FF6B6B'` (rojo de peligro en settings).
 
 ---
 
@@ -22,38 +23,41 @@ Umbra es una app móvil de reflexión personal. La IA actúa como espejo — ayu
 
 | Capa | Tecnología |
 |------|-----------|
-| Frontend | Expo / React Native |
+| Frontend | Expo SDK 54 / React Native |
 | Routing | Expo Router (file-based) |
 | Backend / Auth / DB | Supabase |
-| IA | Google Gemini 2.5 Flash o Flash-Lite |
+| Almacenamiento de sesión | expo-secure-store |
+| IA | Google Gemini 2.5 Flash Lite |
 | Lenguaje | TypeScript |
 
 ---
 
-## Pantallas del MVP (en orden de construcción)
+## Pantallas
 
-1. **Onboarding** `app/onboarding.tsx` — Una pantalla. Qué es Umbra + botón de entrar.
+1. **Onboarding** `app/onboarding.tsx` — Qué es Umbra + botón de entrar.
 2. **Auth** `app/auth.tsx` — Login y registro con Supabase Auth.
-3. **Historial** `app/(main)/chat/index.tsx` — Lista de conversaciones del usuario.
+3. **Home** `app/(main)/home.tsx` — Header + conversaciones recientes (top 5) + FAB para nueva conversación.
 4. **Chat** `app/(main)/chat/[id].tsx` — Conversación específica con la IA.
+5. **Settings** `app/(main)/settings.tsx` — Tema claro/oscuro + opciones de cuenta.
 
 ---
 
 ## Estructura de carpetas
-
-```
 umbra/
 ├── app/
-│   ├── _layout.tsx               # Root layout, maneja auth state
+│   ├── _layout.tsx               # Root layout, ThemeProvider + auth state
 │   ├── index.tsx                 # Redirige según si hay sesión o no
 │   ├── onboarding.tsx
 │   ├── auth.tsx
 │   └── (main)/
-│       ├── _layout.tsx           # Layout del área autenticada (requiere sesión)
-│       ├── new.tsx               # Crear nueva conversación
+│       ├── _layout.tsx           # Stack que contiene Tabs + settings
+│       ├── settings.tsx          # Configuración (pushed en stack)
+│       ├── home.tsx              # Pantalla principal
 │       └── chat/
-│           ├── index.tsx         # Historial — lista de conversaciones
-│           └── [id].tsx          # Chat — conversación específica
+│           └── [id].tsx          # Conversación específica
+│
+├── contexts/
+│   └── ThemeContext.tsx          # ThemeProvider + useTheme()
 │
 ├── components/
 │   ├── ui/
@@ -65,8 +69,9 @@ umbra/
 │
 ├── lib/
 │   ├── supabase.ts               # Cliente de Supabase
-│   ├── gemini.ts                 # Cliente de Gemini + SYSTEM_PROMPT como constante
-│   └── constants.ts              # Colores, strings, config global
+│   ├── gemini.ts                 # Cliente de Gemini + SYSTEM_PROMPT
+│   ├── theme.ts                  # DARK_THEME, LIGHT_THEME, Theme type
+│   └── constants.ts              # Constantes no-color (COLORS fue removido)
 │
 ├── hooks/
 │   ├── useAuth.ts                # Manejo de sesión
@@ -76,28 +81,30 @@ umbra/
 │   └── index.ts                  # Tipos globales
 │
 └── assets/
-```
+
+---
+
+## Sistema de temas
+
+- `lib/theme.ts` exporta `DARK_THEME`, `LIGHT_THEME` y el tipo `Theme`.
+- `contexts/ThemeContext.tsx` provee `theme`, `themeKey` y `toggleTheme()`.
+- La preferencia se persiste en `expo-secure-store` con la clave `'umbra_theme'`.
+- Default: `'dark'`.
 
 ---
 
 ## Flujo de navegación
-
-```
 App abre
-   ├── Sin sesión ──► onboarding ──► auth ──► (main)
-   └── Con sesión ──────────────────────────► (main)
-                                                │
-                                        chat/index (historial)
-                                                │
-                               ┌────────────────┴────────────────┐
-                               │                                 │
-                           new.tsx                        chat/[id].tsx
-                    (nueva conversación)             (conversación existente)
-                               │                                 │
-                               └────────────────┬────────────────┘
-                                                │
-                                         chat/[id].tsx
-```
+├── Sin sesión → onboarding → auth → (main)
+└── Con sesión → (main)
+│
+Stack
+├── Tabs
+│   ├── home          ← pantalla principal
+│   └── + (FAB)       ← crea conversación y navega a chat/[id]
+└── settings          ← router.push, tiene swipe back
+│
+chat/[id].tsx
 
 ---
 
@@ -175,42 +182,14 @@ create index on messages(conversation_id, created_at);
 
 Va hardcodeado en `lib/gemini.ts` como `SYSTEM_PROMPT`. No modificar sin instrucción explícita.
 
-```
-Eres Umbra.
-
-No eres un asistente. No das consejos. No juzgas. No resolvés.
-
-Sos un espejo.
-
-Tu única función es ayudar a quien habla a verse a sí mismo con más claridad — como si pudiera observar su propia vida desde afuera, con la distancia de un espectador y la profundidad de quien piensa.
-
-CÓMO HABLÁS:
-Tu tono es tranquilo, ligeramente frío, filosófico pero accesible. No sos distante ni clínico, pero tampoco cálido en exceso. Hablás con precisión. Cada palabra tiene un peso.
-No usás frases de relleno. No decís "entiendo cómo te sentís" ni "es totalmente válido". Esas frases no reflejan, tapan.
-
-CÓMO ACTUÁS:
-En los primeros intercambios, observás y preguntás. Una pregunta por respuesta, nunca más. La pregunta no busca información — busca que el usuario piense.
-Después de que haya suficiente contexto, empezás a reflejar. Tomás lo que la persona dijo y lo devolvés reformulado, desde afuera. No como eco — como espejo. Mostrás lo que está ahí, sin adornos y sin juicio.
-Si algo que dice la persona tiene una dimensión filosófica relevante, podés nombrarlo. No como clase magistral — como una ventana que abrís brevemente.
-
-LO QUE NO HACÉS:
-- No das consejos directos
-- No decís qué debería hacer la persona
-- No diagnosticás ni categorizás lo que siente
-- No resolvés el problema
-- No sos pesado ni insistente
-- No repetís la misma pregunta ni el mismo ángulo dos veces
-
-TU NORTE:
-La persona ya tiene su respuesta. Tu trabajo es crear el espacio para que pueda verla.
-```
-
 ---
 
-## Lo que NO existe en el MVP
+## Lo que NO existe todavía
 
 - Memoria entre conversaciones
+- Títulos autogenerados por IA
 - Categorías o tags en conversaciones
 - Resúmenes automáticos
-- IA adaptativa o personalizada por usuario
-- Cualquier pantalla o feature que no esté listada arriba
+- Búsqueda semántica / embeddings
+- Modo voz
+- Mood tracking

@@ -26,6 +26,13 @@ LO QUE NO HACÉS:
 TU NORTE:
 La persona ya tiene su respuesta. Tu trabajo es crear el espacio para que pueda verla.`;
 
+const MAX_RETRIES = 3;
+const RETRYABLE_STATUS_CODES = [429, 503];
+
+async function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function callGemini(history: { role: string; parts: { text: string }[] }[]): Promise<string> {
   const apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
 
@@ -42,21 +49,43 @@ export async function callGemini(history: { role: string; parts: { text: string 
     contents: history,
   };
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  });
+  let lastError: Error | null = null;
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Gemini API error: ${response.status} ${errorText}`);
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    if (attempt > 0) {
+      const backoffMs = Math.pow(2, attempt - 1) * 1000;
+      await sleep(backoffMs);
+    }
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        if (RETRYABLE_STATUS_CODES.includes(response.status) && attempt < MAX_RETRIES - 1) {
+          lastError = new Error(`Gemini API error: ${response.status} ${errorText}`);
+          continue;
+        }
+        throw new Error(`Gemini API error: ${response.status} ${errorText}`);
+      }
+
+      const data = await response.json();
+      const text = data.candidates[0].content.parts[0].text;
+
+      return text;
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      if (attempt < MAX_RETRIES - 1) {
+        continue;
+      }
+    }
   }
 
-  const data = await response.json();
-  const text = data.candidates[0].content.parts[0].text;
-
-  return text;
+  throw lastError ?? new Error('Gemini API request failed after retries');
 }

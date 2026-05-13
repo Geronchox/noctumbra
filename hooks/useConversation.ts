@@ -7,6 +7,7 @@ export function useConversation(conversationId: string) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [sending, setSending] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     async function fetchMessages() {
@@ -41,6 +42,7 @@ export function useConversation(conversationId: string) {
     }
 
     setSending(true);
+    setError(null);
 
     try {
       const { data: userMessageData, error: userMessageError } = await supabase
@@ -91,10 +93,11 @@ export function useConversation(conversationId: string) {
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (err) {
       console.error('Error sending message:', err);
+      setError('No se pudo obtener respuesta. Intentá de nuevo.');
     } finally {
       setSending(false);
     }
   }, [conversationId, messages, sending]);
 
-  return { messages, loading, sending, sendMessage };
+  return { messages, loading, sending, error, sendMessage };
 }

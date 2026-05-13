@@ -19,7 +19,7 @@ import { Message } from '../../../types';
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
-  const { messages, loading, sending, sendMessage } = useConversation(id);
+  const { messages, loading, sending, error, sendMessage } = useConversation(id);
   const [inputText, setInputText] = useState<string>('');
   const flatListRef = useRef<FlatList<Message>>(null);
 
@@ -106,6 +106,12 @@ export default function ChatScreen() {
             )}
           </TouchableOpacity>
         </View>
+
+        {error && (
+          <View style={styles.errorContainer}>
+            <Text style={styles.errorText}>{error}</Text>
+          </View>
+        )}
       </View>
     </KeyboardAvoidingView>
   );
@@ -195,5 +201,15 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     fontSize: 16,
     fontWeight: '600',
+  },
+  errorContainer: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  errorText: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    textAlign: 'center',
+    fontStyle: 'italic',
   },
 });
