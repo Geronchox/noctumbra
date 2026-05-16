@@ -7,21 +7,51 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
 } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { supabase } from '../../../lib/supabase';
 import { useConversation } from '../../../hooks/useConversation';
-import { COLORS } from '../../../lib/constants';
+import { useTheme } from '../../../contexts/ThemeContext';
 import { Message } from '../../../types';
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { messages, loading, sending, error, sendMessage } = useConversation(id);
+  const { theme } = useTheme();
+  const { messages, loading, sending, error, sendMessage } = useConversation(id as string);
   const [inputText, setInputText] = useState<string>('');
+  const [conversationTitle, setConversationTitle] = useState<string>('');
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const flatListRef = useRef<FlatList<Message>>(null);
+
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    async function fetchTitle() {
+      const { data } = await supabase
+        .from('conversations')
+        .select('title')
+        .eq('id', id)
+        .single();
+      if (data) {
+        setConversationTitle(data.title);
+      }
+    }
+    fetchTitle();
+  }, [id]);
 
   useEffect(() => {
     if (flatListRef.current && messages.length > 0) {
@@ -36,7 +66,7 @@ export default function ChatScreen() {
     }
   };
 
-  const renderItem = ({ item }: { item: Message }) => {
+  const renderItem = ({ item, index }: { item: Message; index: number }) => {
     const isUser = item.role === 'user';
 
     return (
@@ -44,15 +74,18 @@ export default function ChatScreen() {
         style={[
           styles.bubbleContainer,
           isUser ? styles.userBubbleContainer : styles.assistantBubbleContainer,
-        ]}
-      >
+          index === 0 && { marginTop: 8 },
+        ]}>
         <View
           style={[
             styles.bubble,
-            isUser ? styles.userBubble : styles.assistantBubble,
-          ]}
-        >
-          <Text style={styles.bubbleText}>{item.content}</Text>
+            {
+              backgroundColor: isUser ? theme.accentDim : theme.surface,
+              borderBottomRightRadius: isUser ? 4 : 16,
+              borderBottomLeftRadius: isUser ? 16 : 4,
+            },
+          ]}>
+          <Text style={[styles.bubbleText, { color: theme.textPrimary }]}>{item.content}</Text>
         </View>
       </View>
     );
@@ -62,56 +95,77 @@ export default function ChatScreen() {
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={COLORS.accent} />
+      <View style={[styles.loadingContainer, { backgroundColor: theme.background }]}>
+        <ActivityIndicator size="large" color={theme.accent} />
       </View>
     );
   }
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[styles.container, { backgroundColor: theme.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
-    >
-      <View style={styles.container}>
+      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}>
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
+        <View style={[styles.header, { backgroundColor: theme.surface, borderBottomColor: theme.border, paddingTop: insets.top + 12 }]}>
+          <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backButton}>
+            <Text style={[styles.backText, { color: theme.textPrimary }]}>←</Text>
+          </Pressable>
+          <Text
+            style={[styles.headerTitle, { color: theme.textPrimary }]}
+            numberOfLines={1}
+            ellipsizeMode="tail">
+            {conversationTitle}
+          </Text>
+          <View style={styles.backButton} />
+        </View>
+
         <FlatList
           ref={flatListRef}
           data={messages}
           renderItem={renderItem}
           keyExtractor={keyExtractor}
-          contentContainerStyle={[styles.listContent, { paddingTop: insets.top + 16 }]}
+          contentContainerStyle={styles.listContent}
           style={styles.list}
         />
 
-        <View style={[styles.inputContainer, { paddingBottom: insets.bottom + 8, paddingLeft: 12 + insets.left, paddingRight: 12 + insets.right }]}>
+        {error && (
+          <View style={styles.errorContainer}>
+            <Text style={[styles.errorText, { color: theme.textSecondary }]}>{error}</Text>
+          </View>
+        )}
+
+        <View
+          style={[
+            styles.inputContainer,
+            {
+              backgroundColor: theme.background,
+              borderTopColor: theme.border,
+              paddingBottom: keyboardVisible ? 8 : insets.bottom + 8,
+              paddingLeft: 12 + insets.left,
+              paddingRight: 12 + insets.right,
+            },
+          ]}>
           <TextInput
-            style={styles.input}
+            style={[styles.input, { backgroundColor: theme.surface, color: theme.textPrimary }]}
             value={inputText}
             onChangeText={setInputText}
             placeholder="Escribí algo..."
-            placeholderTextColor={COLORS.textSecondary}
+            placeholderTextColor={theme.textSecondary}
             multiline
             editable={!sending}
           />
           <TouchableOpacity
-            style={[styles.sendButton, sending && styles.sendButtonDisabled]}
+            style={[styles.sendButton, { backgroundColor: theme.accent }, sending && styles.sendButtonDisabled]}
             onPress={handleSend}
-            disabled={sending || !inputText.trim()}
-          >
+            disabled={sending || !inputText.trim()}>
             {sending ? (
-              <ActivityIndicator size="small" color={COLORS.textPrimary} />
+              <ActivityIndicator size="small" color={theme.textPrimary} />
             ) : (
-              <Text style={styles.sendButtonText}>Enviar</Text>
+              <Text style={[styles.sendButtonText, { color: theme.textPrimary }]}>→</Text>
             )}
           </TouchableOpacity>
         </View>
-
-        {error && (
-          <View style={styles.errorContainer}>
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
-        )}
       </View>
     </KeyboardAvoidingView>
   );
@@ -120,11 +174,31 @@ export default function ChatScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.background,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 12,
+    paddingHorizontal: 12,
+    borderBottomWidth: 1,
+  },
+  backButton: {
+    width: 40,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  backText: {
+    fontSize: 22,
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '500',
+    flex: 1,
+    textAlign: 'center',
   },
   loadingContainer: {
     flex: 1,
-    backgroundColor: COLORS.background,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -138,7 +212,7 @@ const styles = StyleSheet.create({
   },
   bubbleContainer: {
     flexDirection: 'row',
-    marginBottom: 12,
+    marginBottom: 16,
   },
   userBubbleContainer: {
     justifyContent: 'flex-end',
@@ -152,32 +226,18 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 16,
   },
-  userBubble: {
-    backgroundColor: COLORS.accentDim,
-    borderBottomRightRadius: 4,
-  },
-  assistantBubble: {
-    backgroundColor: COLORS.surface,
-    borderBottomLeftRadius: 4,
-  },
   bubbleText: {
-    color: COLORS.textPrimary,
     fontSize: 16,
     lineHeight: 22,
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: COLORS.background,
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    paddingVertical: 8,
   },
   input: {
     flex: 1,
-    backgroundColor: COLORS.surface,
-    color: COLORS.textPrimary,
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingVertical: 10,
@@ -186,28 +246,25 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   sendButton: {
-    backgroundColor: COLORS.accent,
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingVertical: 10,
     justifyContent: 'center',
     alignItems: 'center',
-    minWidth: 70,
+    minWidth: 50,
   },
   sendButtonDisabled: {
     opacity: 0.5,
   },
   sendButtonText: {
-    color: COLORS.textPrimary,
-    fontSize: 16,
+    fontSize: 22,
     fontWeight: '600',
   },
   errorContainer: {
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 4,
   },
   errorText: {
-    color: COLORS.textSecondary,
     fontSize: 13,
     textAlign: 'center',
     fontStyle: 'italic',

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, Text, StyleSheet, PressableProps } from 'react-native';
-import { COLORS } from '../../lib/constants';
+import { useTheme } from '../../contexts/ThemeContext';
 
 type ButtonProps = PressableProps & {
   title: string;
@@ -9,21 +9,26 @@ type ButtonProps = PressableProps & {
 };
 
 export default function Button({ title, variant = 'primary', disabled = false, style, ...pressableProps }: ButtonProps) {
+  const { theme } = useTheme();
+
   return (
     <Pressable
       style={({ pressed }) => [
         styles.button,
-        variant === 'primary' ? styles.primary : styles.secondary,
+        variant === 'primary'
+          ? { backgroundColor: theme.accent }
+          : { backgroundColor: theme.accentDim },
         disabled && styles.disabled,
         { opacity: pressed ? 0.8 : 1 },
         style,
       ]}
       disabled={disabled}
       {...pressableProps}>
-      <Text style={[
-        styles.buttonText,
-        variant === 'primary' ? styles.primaryText : styles.secondaryText,
-      ]}>
+      <Text
+        style={[
+          styles.buttonText,
+          { color: variant === 'primary' ? theme.background : theme.textPrimary },
+        ]}>
         {title}
       </Text>
     </Pressable>
@@ -38,23 +43,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primary: {
-    backgroundColor: COLORS.accent,
-  },
-  secondary: {
-    backgroundColor: COLORS.accentDim,
-  },
   disabled: {
     opacity: 0.5,
   },
   buttonText: {
     fontSize: 18,
     fontWeight: '500',
-  },
-  primaryText: {
-    color: COLORS.background,
-  },
-  secondaryText: {
-    color: COLORS.textPrimary,
   },
 });

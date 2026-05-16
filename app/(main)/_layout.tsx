@@ -9,8 +9,8 @@ export default function MainLayout() {
         gestureEnabled: true,
         animation: 'slide_from_right',
       }}>
-      <Stack.Screen name="chat" />
-      <Stack.Screen name="new" />
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="settings" />
     </Stack>
   );
 }

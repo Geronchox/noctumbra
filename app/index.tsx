@@ -19,7 +19,7 @@ export default function Index() {
   }
 
   if (session) {
-    return <Redirect href="/(main)/chat" />;
+    return <Redirect href="/(main)/home" />;
   }
 
   return <Redirect href="/onboarding" />;

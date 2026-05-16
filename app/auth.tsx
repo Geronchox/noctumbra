@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Pre
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
-import { COLORS } from '../lib/constants';
+import { useTheme } from '../contexts/ThemeContext';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
 
@@ -12,6 +12,7 @@ type AuthMode = 'login' | 'register';
 export default function AuthScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { theme } = useTheme();
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -44,7 +45,7 @@ export default function AuthScreen() {
           return;
         }
       }
-      router.replace('/(main)/chat');
+      router.replace('/(main)');
     } catch (err) {
       if (err instanceof Error) {
         setError(err.message);
@@ -67,58 +68,57 @@ export default function AuthScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[styles.container, { backgroundColor: theme.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView
         contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}
         keyboardShouldPersistTaps="handled">
-        <View style={styles.content}>
-          <Text style={styles.title}>Umbra</Text>
+      <View style={styles.content}>
+        <Text style={[styles.title, { color: theme.textPrimary }]}>Umbra</Text>
 
-          <Input
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            placeholder="tu@email.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-          />
+        <Input
+          label="Email"
+          value={email}
+          onChangeText={setEmail}
+          placeholder="tu@email.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+        />
 
-          <Input
-            label="Contraseña"
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Mínimo 6 caracteres"
-            secureTextEntry
-            autoCapitalize="none"
-          />
+        <Input
+          label="Contraseña"
+          value={password}
+          onChangeText={setPassword}
+          placeholder="Mínimo 6 caracteres"
+          secureTextEntry
+          autoCapitalize="none"
+        />
 
-          <Button
-            title={isLogin ? 'Ingresar' : 'Registrarse'}
-            onPress={handleAuth}
-            disabled={loading || !email || !password}
-          />
+        <Button
+          title={isLogin ? 'Ingresar' : 'Registrarse'}
+          onPress={handleAuth}
+          disabled={loading || !email || !password}
+        />
 
-          {error && (
-            <Text style={styles.errorText}>{error}</Text>
-          )}
+        {error && (
+          <Text style={styles.errorText}>{error}</Text>
+        )}
 
-          <Pressable onPress={toggleMode} style={styles.toggleContainer}>
-            <Text style={styles.toggleText}>
-              {isLogin ? '¿No tenés cuenta? Registrate' : '¿Ya tenés cuenta? Ingresá'}
-            </Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        <Pressable onPress={toggleMode} style={styles.toggleContainer}>
+          <Text style={[styles.toggleText, { color: theme.accent }]}>
+            {isLogin ? '¿No tenés cuenta? Registrate' : '¿Ya tenés cuenta? Ingresá'}
+          </Text>
+        </Pressable>
+      </View>
+    </ScrollView>
+  </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.background,
   },
   scrollContent: {
     flexGrow: 1,
@@ -133,14 +133,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 48,
     fontWeight: '300',
-    color: COLORS.textPrimary,
     marginBottom: 48,
     letterSpacing: 2,
     textAlign: 'center',
   },
   errorText: {
     fontSize: 14,
-    color: "#FF6B6B",
+    color: '#FF6B6B',
     textAlign: 'center',
     marginTop: 16,
     marginBottom: 8,
@@ -151,6 +150,5 @@ const styles = StyleSheet.create({
   },
   toggleText: {
     fontSize: 16,
-    color: COLORS.accent,
   },
 });

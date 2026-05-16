@@ -1,6 +1,6 @@
 import React from 'react';
 import { TextInput, TextInputProps, StyleSheet, View, Text } from 'react-native';
-import { COLORS } from '../../lib/constants';
+import { useTheme } from '../../contexts/ThemeContext';
 
 type InputProps = TextInputProps & {
   label?: string;
@@ -8,12 +8,23 @@ type InputProps = TextInputProps & {
 };
 
 export default function Input({ label, error, style, ...textInputProps }: InputProps) {
+  const { theme } = useTheme();
+
   return (
     <View style={styles.container}>
-      {label && <Text style={styles.label}>{label}</Text>}
+      {label && <Text style={[styles.label, { color: theme.textSecondary }]}>{label}</Text>}
       <TextInput
-        style={[styles.input, style, error && styles.inputError]}
-        placeholderTextColor={COLORS.textSecondary}
+        style={[
+          styles.input,
+          {
+            backgroundColor: theme.surface,
+            color: theme.textPrimary,
+            borderColor: theme.border,
+          },
+          style,
+          error && { borderColor: '#FF6B6B' },
+        ]}
+        placeholderTextColor={theme.textSecondary}
         {...textInputProps}
       />
       {error && <Text style={styles.errorText}>{error}</Text>}
@@ -28,21 +39,14 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 14,
-    color: COLORS.textSecondary,
     marginBottom: 8,
   },
   input: {
-    backgroundColor: COLORS.surface,
-    color: COLORS.textPrimary,
     borderWidth: 1,
-    borderColor: COLORS.border,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
-  },
-  inputError: {
-    borderColor: '#FF6B6B',
   },
   errorText: {
     fontSize: 12,
