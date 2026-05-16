@@ -24,7 +24,7 @@ export default function ChatScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
-  const { messages, loading, sending, error, sendMessage } = useConversation(id as string);
+  const { messages, loading, sending, error, sendMessage, title } = useConversation(id as string);
   const [inputText, setInputText] = useState<string>('');
   const [conversationTitle, setConversationTitle] = useState<string>('');
   const [keyboardVisible, setKeyboardVisible] = useState(false);
@@ -115,7 +115,7 @@ export default function ChatScreen() {
             style={[styles.headerTitle, { color: theme.textPrimary }]}
             numberOfLines={1}
             ellipsizeMode="tail">
-            {conversationTitle}
+            {title || conversationTitle}
           </Text>
           <View style={styles.backButton} />
         </View>

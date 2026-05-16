@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
-import { callGemini } from '../lib/gemini';
+import { callGemini, generateConversationTitle } from '../lib/gemini';
 import { Message } from '../types';
 
 export function useConversation(conversationId: string) {
@@ -8,6 +8,7 @@ export function useConversation(conversationId: string) {
   const [loading, setLoading] = useState<boolean>(true);
   const [sending, setSending] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [title, setTitle] = useState<string>('');
 
   useEffect(() => {
     async function fetchMessages() {
@@ -64,6 +65,15 @@ export function useConversation(conversationId: string) {
       const userMessage = userMessageData as Message;
       setMessages((prev) => [...prev, userMessage]);
 
+      if (messages.length === 0) {
+        const generatedTitle = await generateConversationTitle(content.trim());
+        await supabase
+          .from('conversations')
+          .update({ title: generatedTitle })
+          .eq('id', conversationId);
+        setTitle(generatedTitle);
+      }
+
       const history = messages
         .concat(userMessage)
         .map((msg) => ({
@@ -99,5 +109,5 @@ export function useConversation(conversationId: string) {
     }
   }, [conversationId, messages, sending]);
 
-  return { messages, loading, sending, error, sendMessage };
+  return { messages, loading, sending, error, sendMessage, title };
 }

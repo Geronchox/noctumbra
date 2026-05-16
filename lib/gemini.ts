@@ -18,7 +18,10 @@ WHAT YOU NEVER DO:
 - Never repeat the same angle twice
 
 YOUR GOAL:
-The person already has their answer. Your job is to help them hear themselves think.`;
+The person already has their answer. Your job is to help them hear themselves think.
+
+LANGUAGE:
+Always respond in the same language the user is writing in. If the user writes in Spanish, respond in Spanish. If the user writes in English, respond in English. Never switch languages mid-conversation unless the user does first.`;
 
 const MAX_RETRIES = 3;
 const RETRYABLE_STATUS_CODES = [429, 503];
@@ -83,3 +86,24 @@ export async function callGemini(history: { role: string; parts: { text: string 
 
   throw lastError ?? new Error('Gemini API request failed after retries');
 }
+
+export async function generateConversationTitle(firstMessage: string): Promise<string> {
+  const prompt = `Based on this first message from a user, generate a short conversation title (3 to 5 words maximum). Return only the title in the same language the user wrote in, no punctuation, no quotes, no explanation.
+
+User message: "${firstMessage}"`;
+
+  const history = [
+    {
+      role: 'user' as const,
+      parts: [{ text: prompt }],
+    },
+  ];
+
+  try {
+    const title = await callGemini(history);
+    return title.trim();
+  } catch {
+    return 'Nueva conversación';
+  }
+}
+
