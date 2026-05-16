@@ -3,7 +3,7 @@ import {
   Alert,
   View,
   Text,
-  FlatList,
+  ScrollView,
   Pressable,
   TouchableOpacity,
   StyleSheet,
@@ -36,6 +36,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [allConversations, setAllConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
 
   useFocusEffect(
@@ -47,23 +48,27 @@ export default function HomeScreen() {
   async function fetchConversations() {
     setLoading(true);
     try {
-      const { data, error } = await supabase
+      const { data: recentData, error: recentError } = await supabase
         .from('conversations')
         .select('id, title, created_at')
         .order('created_at', { ascending: false })
-        .limit(5);
+        .limit(3);
 
-      if (error) {
-        console.error('Error fetching conversations:', error.message);
+      const { data: allData, error: allError } = await supabase
+        .from('conversations')
+        .select('id, title, created_at')
+        .order('created_at', { ascending: false });
+
+      if (recentError || allError) {
         setConversations([]);
+        setAllConversations([]);
       } else {
-        setConversations(data as Conversation[]);
+        setConversations(recentData as Conversation[]);
+        setAllConversations(allData as Conversation[]);
       }
     } catch (err) {
-      if (err instanceof Error) {
-        console.error('Error fetching conversations:', err.message);
-      }
       setConversations([]);
+      setAllConversations([]);
     } finally {
       setLoading(false);
     }
@@ -94,6 +99,7 @@ export default function HomeScreen() {
             }
 
             setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+            setAllConversations((prev) => prev.filter((c) => c.id !== conversationId));
           },
         },
       ]
@@ -149,18 +155,34 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.sectionLabelContainer}>
-        <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>RECIENTES</Text>
-      </View>
+      <ScrollView contentContainerStyle={styles.listContent}>
+        <View style={styles.sectionLabelContainer}>
+          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>RECIENTES</Text>
+        </View>
+        {conversations.map((item, index) => (
+          <React.Fragment key={item.id}>
+            {renderItem({ item })}
+            {index < conversations.length - 1 && renderSeparator()}
+          </React.Fragment>
+        ))}
 
-      <FlatList
-        data={conversations}
-        keyExtractor={(item) => item.id}
-        renderItem={renderItem}
-        ItemSeparatorComponent={renderSeparator}
-        ListEmptyComponent={renderEmptyState}
-        contentContainerStyle={styles.listContent}
-      />
+        {allConversations.length > 5 && (
+          <>
+            <View style={[styles.sectionDivider, { backgroundColor: theme.border }]} />
+            <View style={styles.sectionLabelContainer}>
+              <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>TODAS</Text>
+            </View>
+            {allConversations.slice(3).map((item, index) => (
+              <React.Fragment key={item.id}>
+                {renderItem({ item })}
+                {index < allConversations.length - 6 && renderSeparator()}
+              </React.Fragment>
+            ))}
+          </>
+        )}
+
+        {allConversations.length === 0 && renderEmptyState()}
+      </ScrollView>
 
       <TouchableOpacity
         style={[styles.fab, { backgroundColor: theme.accent, bottom: insets.bottom + 24, right: insets.right + 24 }]}
@@ -243,6 +265,10 @@ const styles = StyleSheet.create({
   separator: {
     height: 1,
     marginHorizontal: 16,
+  },
+  sectionDivider: {
+    height: 1,
+    marginVertical: 8,
   },
   emptyContainer: {
     flex: 1,
