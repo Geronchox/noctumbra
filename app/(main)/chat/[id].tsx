@@ -8,7 +8,6 @@ import {
   ActivityIndicator,
   StyleSheet,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
 } from 'react-native';
@@ -28,11 +27,19 @@ export default function ChatScreen() {
   const [inputText, setInputText] = useState<string>('');
   const [conversationTitle, setConversationTitle] = useState<string>('');
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const flatListRef = useRef<FlatList<Message>>(null);
 
   useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    if (Platform.OS !== 'android') return;
+    const show = Keyboard.addListener('keyboardDidShow', (e) => {
+      setKeyboardVisible(true);
+      setKeyboardHeight(e.endCoordinates.height + 58);
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardVisible(false);
+      setKeyboardHeight(0);
+    });
     return () => {
       show.remove();
       hide.remove();
@@ -102,72 +109,72 @@ export default function ChatScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: theme.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}>
-      <View style={[styles.container, { backgroundColor: theme.background }]}>
-        <View style={[styles.header, { backgroundColor: theme.surface, borderBottomColor: theme.border, paddingTop: insets.top + 12 }]}>
-          <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backButton}>
-            <Text style={[styles.backText, { color: theme.textPrimary }]}>←</Text>
-          </Pressable>
-          <Text
-            style={[styles.headerTitle, { color: theme.textPrimary }]}
-            numberOfLines={1}
-            ellipsizeMode="tail">
-            {title || conversationTitle}
-          </Text>
-          <View style={styles.backButton} />
-        </View>
-
-        <FlatList
-          ref={flatListRef}
-          data={messages}
-          renderItem={renderItem}
-          keyExtractor={keyExtractor}
-          contentContainerStyle={styles.listContent}
-          style={styles.list}
-        />
-
-        {error && (
-          <View style={styles.errorContainer}>
-            <Text style={[styles.errorText, { color: theme.textSecondary }]}>{error}</Text>
-          </View>
-        )}
-
-        <View
-          style={[
-            styles.inputContainer,
-            {
-              backgroundColor: theme.background,
-              borderTopColor: theme.border,
-              paddingBottom: keyboardVisible ? 8 : insets.bottom + 8,
-              paddingLeft: 12 + insets.left,
-              paddingRight: 12 + insets.right,
-            },
-          ]}>
-          <TextInput
-            style={[styles.input, { backgroundColor: theme.surface, color: theme.textPrimary }]}
-            value={inputText}
-            onChangeText={setInputText}
-            placeholder="Escribí algo..."
-            placeholderTextColor={theme.textSecondary}
-            multiline
-            editable={!sending}
-          />
-          <TouchableOpacity
-            style={[styles.sendButton, { backgroundColor: theme.accent }, sending && styles.sendButtonDisabled]}
-            onPress={handleSend}
-            disabled={sending || !inputText.trim()}>
-            {sending ? (
-              <ActivityIndicator size="small" color={theme.textPrimary} />
-            ) : (
-              <Text style={[styles.sendButtonText, { color: theme.textPrimary }]}>→</Text>
-            )}
-          </TouchableOpacity>
-        </View>
+    <View
+      style={[
+        styles.container,
+        { backgroundColor: theme.background },
+        Platform.OS === 'android' && { paddingBottom: keyboardHeight },
+      ]}>
+      <View style={[styles.header, { backgroundColor: theme.surface, borderBottomColor: theme.border, paddingTop: insets.top + 12 }]}>
+        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backButton}>
+          <Text style={[styles.backText, { color: theme.textPrimary }]}>←</Text>
+        </Pressable>
+        <Text
+          style={[styles.headerTitle, { color: theme.textPrimary }]}
+          numberOfLines={1}
+          ellipsizeMode="tail">
+          {title || conversationTitle}
+        </Text>
+        <View style={styles.backButton} />
       </View>
-    </KeyboardAvoidingView>
+
+      <FlatList
+        ref={flatListRef}
+        data={messages}
+        renderItem={renderItem}
+        keyExtractor={keyExtractor}
+        contentContainerStyle={styles.listContent}
+        style={styles.list}
+      />
+
+      {error && (
+        <View style={styles.errorContainer}>
+          <Text style={[styles.errorText, { color: theme.textSecondary }]}>{error}</Text>
+        </View>
+      )}
+
+      <View
+        style={[
+          styles.inputContainer,
+          {
+            backgroundColor: theme.background,
+            borderTopColor: theme.border,
+            paddingBottom: keyboardVisible ? 8 : insets.bottom + 8,
+            paddingLeft: 12 + insets.left,
+            paddingRight: 12 + insets.right,
+          },
+        ]}>
+        <TextInput
+          style={[styles.input, { backgroundColor: theme.surface, color: theme.textPrimary }]}
+          value={inputText}
+          onChangeText={setInputText}
+          placeholder="Escribí algo..."
+          placeholderTextColor={theme.textSecondary}
+          multiline
+          editable={!sending}
+        />
+        <TouchableOpacity
+          style={[styles.sendButton, { backgroundColor: theme.accent }, sending && styles.sendButtonDisabled]}
+          onPress={handleSend}
+          disabled={sending || !inputText.trim()}>
+          {sending ? (
+            <ActivityIndicator size="small" color={theme.textPrimary} />
+          ) : (
+            <Text style={[styles.sendButtonText, { color: theme.textPrimary }]}>→</Text>
+          )}
+        </TouchableOpacity>
+      </View>
+    </View>
   );
 }
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Pressable } from 'react-native';
+import { View, Text, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Pressable, StatusBar } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
@@ -45,7 +45,7 @@ export default function AuthScreen() {
           return;
         }
       }
-      router.replace('/(main)');
+      router.replace('/(main)/(tabs)/home');
     } catch (err) {
       if (err instanceof Error) {
         setError(err.message);
@@ -67,52 +67,55 @@ export default function AuthScreen() {
   const isLogin = mode === 'login';
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: theme.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}
-        keyboardShouldPersistTaps="handled">
-      <View style={styles.content}>
-        <Text style={[styles.title, { color: theme.textPrimary }]}>Umbra</Text>
+    <View style={{ flex: 1, backgroundColor: theme.background }}>
+      <StatusBar barStyle={theme.background === '#0F0F12' ? 'light-content' : 'dark-content'} />
+      <KeyboardAvoidingView
+        style={[styles.container, { backgroundColor: theme.background }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView
+          contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}
+          keyboardShouldPersistTaps="handled">
+        <View style={styles.content}>
+          <Text style={[styles.title, { color: theme.textPrimary }]}>Umbra</Text>
 
-        <Input
-          label="Email"
-          value={email}
-          onChangeText={setEmail}
-          placeholder="tu@email.com"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoComplete="email"
-        />
+          <Input
+            label="Email"
+            value={email}
+            onChangeText={setEmail}
+            placeholder="tu@email.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+          />
 
-        <Input
-          label="Contraseña"
-          value={password}
-          onChangeText={setPassword}
-          placeholder="Mínimo 6 caracteres"
-          secureTextEntry
-          autoCapitalize="none"
-        />
+          <Input
+            label="Contraseña"
+            value={password}
+            onChangeText={setPassword}
+            placeholder="Mínimo 6 caracteres"
+            secureTextEntry
+            autoCapitalize="none"
+          />
 
-        <Button
-          title={isLogin ? 'Ingresar' : 'Registrarse'}
-          onPress={handleAuth}
-          disabled={loading || !email || !password}
-        />
+          <Button
+            title={isLogin ? 'Ingresar' : 'Registrarse'}
+            onPress={handleAuth}
+            disabled={loading || !email || !password}
+          />
 
-        {error && (
-          <Text style={styles.errorText}>{error}</Text>
-        )}
+          {error && (
+            <Text style={styles.errorText}>{error}</Text>
+          )}
 
-        <Pressable onPress={toggleMode} style={styles.toggleContainer}>
-          <Text style={[styles.toggleText, { color: theme.accent }]}>
-            {isLogin ? '¿No tenés cuenta? Registrate' : '¿Ya tenés cuenta? Ingresá'}
-          </Text>
-        </Pressable>
-      </View>
-    </ScrollView>
-  </KeyboardAvoidingView>
+          <Pressable onPress={toggleMode} style={styles.toggleContainer}>
+            <Text style={[styles.toggleText, { color: theme.accent }]}>
+              {isLogin ? '¿No tenés cuenta? Registrate' : '¿Ya tenés cuenta? Ingresá'}
+            </Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+    </View>
   );
 }
 

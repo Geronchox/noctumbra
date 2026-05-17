@@ -31,6 +31,8 @@ export default function RootLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
+          contentStyle: { backgroundColor: '#0F0F12' },
+          animation: 'fade',
         }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="onboarding" />

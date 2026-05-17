@@ -88,19 +88,40 @@ export async function callGemini(history: { role: string; parts: { text: string 
 }
 
 export async function generateConversationTitle(firstMessage: string): Promise<string> {
+  const apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
+
+  if (!apiKey) {
+    return 'Nueva conversación';
+  }
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`;
+
   const prompt = `Based on this first message from a user, generate a short conversation title (3 to 5 words maximum). Return only the title in the same language the user wrote in, no punctuation, no quotes, no explanation.
 
 User message: "${firstMessage}"`;
 
-  const history = [
-    {
-      role: 'user' as const,
-      parts: [{ text: prompt }],
-    },
-  ];
+  const body = {
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: prompt }],
+      },
+    ],
+  };
 
   try {
-    const title = await callGemini(history);
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    if (!response.ok) {
+      return 'Nueva conversación';
+    }
+
+    const data = await response.json();
+    const title = data.candidates[0].content.parts[0].text;
     return title.trim();
   } catch {
     return 'Nueva conversación';
