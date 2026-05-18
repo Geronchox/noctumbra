@@ -10,12 +10,16 @@ import {
   Keyboard,
   Platform,
   Pressable,
+  Modal,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../../../lib/supabase';
 import { useConversation } from '../../../hooks/useConversation';
 import { useTheme } from '../../../contexts/ThemeContext';
+import { useAuth } from '../../../hooks/useAuth';
+import { checkAndIncrementUsage } from '../../../lib/gemini';
 import { Message } from '../../../types';
 
 export default function ChatScreen() {
@@ -23,11 +27,13 @@ export default function ChatScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
+  const { user } = useAuth();
   const { messages, loading, sending, error, sendMessage, title } = useConversation(id as string);
   const [inputText, setInputText] = useState<string>('');
   const [conversationTitle, setConversationTitle] = useState<string>('');
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [showLimitModal, setShowLimitModal] = useState(false);
   const flatListRef = useRef<FlatList<Message>>(null);
 
   useEffect(() => {
@@ -39,6 +45,20 @@ export default function ChatScreen() {
     const hide = Keyboard.addListener('keyboardDidHide', () => {
       setKeyboardVisible(false);
       setKeyboardHeight(0);
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const show = Keyboard.addListener('keyboardWillShow', () => {
+      setKeyboardVisible(true);
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', () => {
+      setKeyboardVisible(false);
     });
     return () => {
       show.remove();
@@ -66,12 +86,23 @@ export default function ChatScreen() {
     }
   }, [messages]);
 
-  const handleSend = () => {
-    if (inputText.trim()) {
-      sendMessage(inputText);
-      setInputText('');
+  const handleSend = async () => {
+  if (!inputText.trim()) return;
+
+  console.log('USER EN HANDLE SEND:', user);  // 
+
+  if (user) {
+    const result = await checkAndIncrementUsage(user.id, supabase);
+    console.log('RESULT:', result);  //
+    if (!result.allowed) {
+      setShowLimitModal(true);
+      return;
     }
-  };
+  }
+
+  sendMessage(inputText);
+  setInputText('');
+};
 
   const renderItem = ({ item, index }: { item: Message; index: number }) => {
     const isUser = item.role === 'user';
@@ -109,12 +140,16 @@ export default function ChatScreen() {
   }
 
   return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: theme.background },
-        Platform.OS === 'android' && { paddingBottom: keyboardHeight },
-      ]}>
+    <KeyboardAvoidingView
+      style={[{ flex: 1, backgroundColor: theme.background }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={insets.top + -68}>
+      <View
+        style={[
+          styles.container,
+          { backgroundColor: theme.background },
+          Platform.OS === 'android' && { paddingBottom: keyboardHeight },
+        ]}>
       <View style={[styles.header, { backgroundColor: theme.surface, borderBottomColor: theme.border, paddingTop: insets.top + 12 }]}>
         <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backButton}>
           <Text style={[styles.backText, { color: theme.textPrimary }]}>←</Text>
@@ -174,7 +209,32 @@ export default function ChatScreen() {
           )}
         </TouchableOpacity>
       </View>
-    </View>
+
+      <Modal
+        visible={showLimitModal}
+        animationType="fade"
+        transparent={true}
+        onRequestClose={() => setShowLimitModal(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: theme.surface }]}>
+            <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>
+              Límite diario alcanzado
+            </Text>
+            <Text style={[styles.modalBody, { color: theme.textSecondary }]}>
+              Llegaste a los 40 mensajes de hoy. Tu límite se reinicia a las 00:00 UTC. Volvé mañana para seguir chateando con Umbra.
+            </Text>
+            <TouchableOpacity
+              style={[styles.modalButton, { backgroundColor: theme.accent }]}
+              onPress={() => setShowLimitModal(false)}>
+              <Text style={[styles.modalButtonText, { color: theme.textPrimary }]}>
+                Entendido
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -275,5 +335,38 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: 'center',
     fontStyle: 'italic',
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+  },
+  modalCard: {
+    width: '80%',
+    borderRadius: 16,
+    padding: 24,
+    alignItems: 'center',
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '600',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  modalBody: {
+    fontSize: 15,
+    lineHeight: 22,
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  modalButton: {
+    borderRadius: 12,
+    paddingHorizontal: 32,
+    paddingVertical: 12,
+  },
+  modalButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
   },
 });

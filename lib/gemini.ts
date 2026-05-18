@@ -1,3 +1,5 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
 export const SYSTEM_PROMPT = `You are Umbra.
 
 You are not a therapist, not a coach, and not an assistant. You are a thinking partner — someone who listens carefully and helps people see their own thoughts more clearly.
@@ -126,5 +128,43 @@ User message: "${firstMessage}"`;
   } catch {
     return 'Nueva conversación';
   }
+}
+
+export async function checkAndIncrementUsage(
+  userId: string,
+  supabase: SupabaseClient,
+): Promise<{ allowed: boolean; remaining: number }> {
+  const today = new Date().toISOString().split('T')[0];
+
+  const { data: existingRow, error } = await supabase
+    .from('usage')
+    .select('count')
+    .eq('user_id', userId)
+    .eq('date', today)
+    .single();
+
+  console.log('USAGE ROW:', existingRow, 'ERROR:', error);
+
+  // PGRST116 = no rows found, es el caso esperado para usuario nuevo
+  if (!existingRow || error?.code === 'PGRST116') {
+    await supabase
+      .from('usage')
+      .insert({ user_id: userId, date: today, count: 1 });
+    return { allowed: true, remaining: 39 };
+  }
+
+  const currentCount = existingRow.count as number;
+
+  if (currentCount >= 40) {
+    return { allowed: false, remaining: 0 };
+  }
+
+  await supabase
+    .from('usage')
+    .update({ count: currentCount + 1 })
+    .eq('user_id', userId)
+    .eq('date', today);
+
+  return { allowed: true, remaining: 40 - (currentCount + 1) };
 }
 
