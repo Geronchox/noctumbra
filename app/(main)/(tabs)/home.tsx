@@ -166,7 +166,7 @@ export default function HomeScreen() {
           </React.Fragment>
         ))}
 
-        {allConversations.length > 5 && (
+        {allConversations.length > 3 && (
           <>
             <View style={[styles.sectionDivider, { backgroundColor: theme.border }]} />
             <View style={styles.sectionLabelContainer}>

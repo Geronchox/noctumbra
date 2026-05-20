@@ -33,12 +33,13 @@ export default function OnboardingScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     paddingHorizontal: 32,
-    paddingTop: 64,
   },
   content: {
     alignItems: 'center',
+    justifyContent: 'center',
+    flex: 1,
   },
   title: {
     fontSize: 48,
@@ -47,13 +48,17 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
   },
   description: {
-    fontSize: 18,
-    lineHeight: 28,
+    fontSize: 15,
+    lineHeight: 24,
     textAlign: 'center',
     marginBottom: 16,
   },
   footer: {
     alignItems: 'center',
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
   },
   button: {
     paddingVertical: 16,
