@@ -34,6 +34,8 @@ export default function ChatScreen() {
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [showLimitModal, setShowLimitModal] = useState(false);
+  const [showRenameModal, setShowRenameModal] = useState(false);
+  const [renameText, setRenameText] = useState('');
   const flatListRef = useRef<FlatList<Message>>(null);
 
   useEffect(() => {
@@ -53,7 +55,7 @@ export default function ChatScreen() {
   }, []);
 
   useEffect(() => {
-    if (Platform.OS !== 'android') return;
+    if (Platform.OS === 'android') return;
     const show = Keyboard.addListener('keyboardWillShow', () => {
       setKeyboardVisible(true);
     });
@@ -104,6 +106,23 @@ export default function ChatScreen() {
   setInputText('');
 };
 
+  function handleRenamePress() {
+    setRenameText(title || conversationTitle);
+    setShowRenameModal(true);
+  }
+
+  async function handleRenameConfirm() {
+    if (!renameText.trim()) return;
+    const { error } = await supabase
+      .from('conversations')
+      .update({ title: renameText.trim() })
+      .eq('id', id);
+    if (!error) {
+      setConversationTitle(renameText.trim());
+    }
+    setShowRenameModal(false);
+  }
+
   const renderItem = ({ item, index }: { item: Message; index: number }) => {
     const isUser = item.role === 'user';
 
@@ -140,75 +159,80 @@ export default function ChatScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={[{ flex: 1, backgroundColor: theme.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={insets.top + -68}>
-      <View
-        style={[
-          styles.container,
-          { backgroundColor: theme.background },
-          Platform.OS === 'android' && { paddingBottom: keyboardHeight },
-        ]}>
-      <View style={[styles.header, { backgroundColor: theme.surface, borderBottomColor: theme.border, paddingTop: insets.top + 12 }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backButton}>
-          <Text style={[styles.backText, { color: theme.textPrimary }]}>←</Text>
-        </Pressable>
-        <Text
-          style={[styles.headerTitle, { color: theme.textPrimary }]}
-          numberOfLines={1}
-          ellipsizeMode="tail">
-          {title || conversationTitle}
-        </Text>
-        <View style={styles.backButton} />
-      </View>
-
-      <FlatList
-        ref={flatListRef}
-        data={messages}
-        renderItem={renderItem}
-        keyExtractor={keyExtractor}
-        contentContainerStyle={styles.listContent}
-        style={styles.list}
-      />
-
-      {error && (
-        <View style={styles.errorContainer}>
-          <Text style={[styles.errorText, { color: theme.textSecondary }]}>{error}</Text>
+    <View style={[{ flex: 1, backgroundColor: theme.background }]}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={insets.top - 28}>
+        <View
+          style={[
+            styles.container,
+            { backgroundColor: theme.background },
+            Platform.OS === 'android' && { paddingBottom: keyboardHeight },
+          ]}>
+        <View style={[styles.header, { backgroundColor: theme.surface, borderBottomColor: theme.border, paddingTop: insets.top + 12 }]}>
+          <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backButton}>
+            <Text style={[styles.backText, { color: theme.textPrimary }]}>←</Text>
+          </Pressable>
+          <Pressable onLongPress={handleRenamePress} delayLongPress={400} style={{ flex: 1 }}>
+            <Text
+              style={[styles.headerTitle, { color: theme.textPrimary }]}
+              numberOfLines={1}
+              ellipsizeMode="tail">
+              {title || conversationTitle}
+            </Text>
+          </Pressable>
+          <View style={styles.backButton} />
         </View>
-      )}
 
-      <View
-        style={[
-          styles.inputContainer,
-          {
-            backgroundColor: theme.background,
-            borderTopColor: theme.border,
-            paddingBottom: keyboardVisible ? 8 : insets.bottom + 8,
-            paddingLeft: 12 + insets.left,
-            paddingRight: 12 + insets.right,
-          },
-        ]}>
-        <TextInput
-          style={[styles.input, { backgroundColor: theme.surface, color: theme.textPrimary }]}
-          value={inputText}
-          onChangeText={setInputText}
-          placeholder="Escribí algo..."
-          placeholderTextColor={theme.textSecondary}
-          multiline
-          editable={!sending}
+        <FlatList
+          ref={flatListRef}
+          data={messages}
+          renderItem={renderItem}
+          keyExtractor={keyExtractor}
+          contentContainerStyle={styles.listContent}
+          style={styles.list}
         />
-        <TouchableOpacity
-          style={[styles.sendButton, { backgroundColor: theme.accent }, sending && styles.sendButtonDisabled]}
-          onPress={handleSend}
-          disabled={sending || !inputText.trim()}>
-          {sending ? (
-            <ActivityIndicator size="small" color={theme.textPrimary} />
-          ) : (
-            <Text style={[styles.sendButtonText, { color: theme.textPrimary }]}>→</Text>
-          )}
-        </TouchableOpacity>
-      </View>
+
+        {error && (
+          <View style={styles.errorContainer}>
+            <Text style={[styles.errorText, { color: theme.textSecondary }]}>{error}</Text>
+          </View>
+        )}
+
+        <View
+          style={[
+            styles.inputContainer,
+            {
+              backgroundColor: theme.background,
+              borderTopColor: theme.border,
+              paddingBottom: keyboardVisible ? 8 : insets.bottom + 8,
+              paddingLeft: 12 + insets.left,
+              paddingRight: 12 + insets.right,
+            },
+          ]}>
+          <TextInput
+            style={[styles.input, { backgroundColor: theme.surface, color: theme.textPrimary }]}
+            value={inputText}
+            onChangeText={setInputText}
+            placeholder="Escribí algo..."
+            placeholderTextColor={theme.textSecondary}
+            multiline
+            editable={!sending}
+          />
+          <TouchableOpacity
+            style={[styles.sendButton, { backgroundColor: theme.accent }, sending && styles.sendButtonDisabled]}
+            onPress={handleSend}
+            disabled={sending || !inputText.trim()}>
+            {sending ? (
+              <ActivityIndicator size="small" color={theme.textPrimary} />
+            ) : (
+              <Text style={[styles.sendButtonText, { color: theme.textPrimary }]}>→</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+        </View>
+      </KeyboardAvoidingView>
 
       <Modal
         visible={showLimitModal}
@@ -233,8 +257,47 @@ export default function ChatScreen() {
           </View>
         </View>
       </Modal>
-      </View>
-    </KeyboardAvoidingView>
+
+      <Modal
+        visible={showRenameModal}
+        animationType="fade"
+        transparent={true}
+        onRequestClose={() => setShowRenameModal(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: theme.surface }]}>
+            <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>
+              Renombrar conversación
+            </Text>
+            <TextInput
+              value={renameText}
+              onChangeText={setRenameText}
+              style={[
+                styles.renameInput,
+                { backgroundColor: theme.background, color: theme.textPrimary },
+              ]}
+              autoFocus={true}
+              selectTextOnFocus={true}
+            />
+            <View style={styles.renameButtonRow}>
+              <TouchableOpacity
+                style={[styles.modalButton, { backgroundColor: theme.border }]}
+                onPress={() => setShowRenameModal(false)}>
+                <Text style={[styles.modalButtonText, { color: theme.textPrimary }]}>
+                  Cancelar
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalButton, { backgroundColor: theme.accent }]}
+                onPress={handleRenameConfirm}>
+                <Text style={[styles.modalButtonText, { color: theme.textPrimary }]}>
+                  Guardar
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
@@ -368,5 +431,17 @@ const styles = StyleSheet.create({
   modalButtonText: {
     fontSize: 16,
     fontWeight: '600',
+  },
+  renameInput: {
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+    width: '100%',
+    marginBottom: 16,
+  },
+  renameButtonRow: {
+    flexDirection: 'row',
+    gap: 8,
   },
 });
