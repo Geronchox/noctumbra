@@ -129,7 +129,7 @@ export default function HomeScreen() {
     return (
       <View style={styles.emptyContainer}>
         <Image
-          source={require('../../icon.png')}
+          source={require('@/assets/images/icon.png')}
           style={styles.emptyIcon}
         />
         <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
