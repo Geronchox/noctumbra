@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -127,8 +128,12 @@ export default function HomeScreen() {
   function renderEmptyState() {
     return (
       <View style={styles.emptyContainer}>
+        <Image
+          source={require('../../icon.png')}
+          style={styles.emptyIcon}
+        />
         <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-          Todavía no hablaste con noctumbra.
+          ¿Qué es algo que sabés pero que todavía no te animaste a pensar del todo?
         </Text>
       </View>
     );
@@ -156,9 +161,11 @@ export default function HomeScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.listContent}>
-        <View style={styles.sectionLabelContainer}>
-          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>RECIENTES</Text>
-        </View>
+        {allConversations.length > 0 && (
+          <View style={styles.sectionLabelContainer}>
+            <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>RECIENTES</Text>
+          </View>
+        )}
         {conversations.map((item, index) => (
           <React.Fragment key={item.id}>
             {renderItem({ item })}
@@ -274,11 +281,20 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: 40,
     paddingVertical: 64,
   },
+  emptyIcon: {
+    width: 80,
+    height: 80,
+    borderRadius: 18,
+    marginBottom: 24,
+  },
   emptyText: {
-    fontSize: 16,
+    fontSize: 18,
     textAlign: 'center',
+    lineHeight: 28,
+    fontWeight: '300',
   },
   fab: {
     position: 'absolute',
