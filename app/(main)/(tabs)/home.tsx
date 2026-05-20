@@ -128,7 +128,7 @@ export default function HomeScreen() {
     return (
       <View style={styles.emptyContainer}>
         <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-          Todavía no hablaste con Umbra.
+          Todavía no hablaste con noctumbra.
         </Text>
       </View>
     );
@@ -149,7 +149,7 @@ export default function HomeScreen() {
           styles.header,
           { paddingTop: insets.top + 16, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
         ]}>
-        <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>Umbra</Text>
+        <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>noctumbra</Text>
         <TouchableOpacity onPress={() => router.push('/(main)/settings')} hitSlop={12}>
           <Text style={[styles.settingsIcon, { color: theme.textSecondary }]}>⚙</Text>
         </TouchableOpacity>

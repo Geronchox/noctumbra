@@ -11,7 +11,7 @@ export default function OnboardingScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.content}>
-        <Text style={[styles.title, { color: theme.textPrimary }]}>Umbra</Text>
+        <Text style={[styles.title, { color: theme.textPrimary }]}>noctumbra</Text>
         <Text style={[styles.description, { color: theme.textSecondary }]}>
           Un espejo para mirarte desde afuera.
         </Text>

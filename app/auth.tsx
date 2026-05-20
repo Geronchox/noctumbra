@@ -76,7 +76,7 @@ export default function AuthScreen() {
           contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}
           keyboardShouldPersistTaps="handled">
         <View style={styles.content}>
-          <Text style={[styles.title, { color: theme.textPrimary }]}>Umbra</Text>
+          <Text style={[styles.title, { color: theme.textPrimary }]}>noctumbra</Text>
 
           <Input
             label="Email"

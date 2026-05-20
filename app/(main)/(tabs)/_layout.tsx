@@ -3,9 +3,11 @@ import { Tabs, useRouter } from 'expo-router';
 import { Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/useAuth';
+import { useTheme } from '../../../contexts/ThemeContext';
 import { DARK_THEME } from '../../../lib/theme';
 
 export default function TabsLayout() {
+  const { theme } = useTheme();
   const router = useRouter();
   const { user } = useAuth();
   const userRef = useRef(user);
@@ -39,7 +41,7 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarStyle: { ...styles.tabBar, display: 'none' },
+        tabBarStyle: { display: 'none', backgroundColor: theme.background },
         tabBarShowLabel: false,
         tabBarActiveTintColor: DARK_THEME.accent,
         tabBarInactiveTintColor: DARK_THEME.textSecondary,

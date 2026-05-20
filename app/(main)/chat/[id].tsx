@@ -89,11 +89,11 @@ export default function ChatScreen() {
   const handleSend = async () => {
   if (!inputText.trim()) return;
 
-  console.log('USER EN HANDLE SEND:', user);  // 
+  //console.log('USER EN HANDLE SEND:', user);  // 
 
   if (user) {
     const result = await checkAndIncrementUsage(user.id, supabase);
-    console.log('RESULT:', result);  //
+    //console.log('RESULT:', result);  //
     if (!result.allowed) {
       setShowLimitModal(true);
       return;
@@ -221,7 +221,7 @@ export default function ChatScreen() {
               Límite diario alcanzado
             </Text>
             <Text style={[styles.modalBody, { color: theme.textSecondary }]}>
-              Llegaste a los 40 mensajes de hoy. Tu límite se reinicia a las 00:00 UTC. Volvé mañana para seguir chateando con Umbra.
+              Llegaste a los 40 mensajes de hoy. Tu límite se reinicia a las 00:00 UTC. Volvé mañana para seguir chateando con noctumbra.
             </Text>
             <TouchableOpacity
               style={[styles.modalButton, { backgroundColor: theme.accent }]}
