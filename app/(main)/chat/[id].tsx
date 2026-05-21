@@ -20,6 +20,7 @@ import { useConversation } from '../../../hooks/useConversation';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useAuth } from '../../../hooks/useAuth';
 import { checkAndIncrementUsage } from '../../../lib/gemini';
+import { MAX_INPUT_LENGTH } from '@/lib/constants';
 import { Message } from '../../../types';
 
 export default function ChatScreen() {
@@ -217,6 +218,7 @@ export default function ChatScreen() {
             onChangeText={setInputText}
             placeholder="Escribí algo..."
             placeholderTextColor={theme.textSecondary}
+            maxLength={MAX_INPUT_LENGTH}
             multiline
             editable={!sending}
           />

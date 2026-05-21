@@ -155,7 +155,7 @@ export async function checkAndIncrementUsage(
     .eq('date', today)
     .single();
 
-  console.log('USAGE ROW:', existingRow, 'ERROR:', error);
+  if (__DEV__) console.log('USAGE ROW:', existingRow, 'ERROR:', error);
 
   // PGRST116 = no rows found, es el caso esperado para usuario nuevo
   if (!existingRow || error?.code === 'PGRST116') {

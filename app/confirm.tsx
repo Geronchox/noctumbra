@@ -10,11 +10,10 @@ export default function AuthConfirmScreen() {
   useEffect(() => {
     const handleDeepLink = async (url: string) => {
       // Supabase manda los tokens como fragment: noctumbra://auth/confirm#access_token=...
-      const parsed = Linking.parse(url);
       const fragment = url.split('#')[1];
 
       if (!fragment) {
-        router.replace('/(auth)/auth');
+        router.replace('/auth');
         return;
       }
 
@@ -34,7 +33,7 @@ export default function AuthConfirmScreen() {
 
         router.replace('/(main)/(tabs)/home');
       } else {
-        router.replace('/(auth)/auth');
+        router.replace('/auth');
       }
     };
 
