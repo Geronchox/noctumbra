@@ -1,3 +1,4 @@
+import { supabase } from '@/lib/supabase';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const SYSTEM_PROMPT = `You are noctumbra.
@@ -37,68 +38,45 @@ The person already has their answer. Your job is to help them find it — not gi
 LANGUAGE:
 Always respond in the same language the user is writing in. If the user writes in Spanish, respond in Spanish. If in English, respond in English. Never switch unless the user does first.`;
 
-const MAX_RETRIES = 3;
-const RETRYABLE_STATUS_CODES = [429, 503];
+export async function callGemini(
+  history: { role: string; parts: { text: string }[] }[]
+): Promise<string> {
+  const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
-async function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-export async function callGemini(history: { role: string; parts: { text: string }[] }[]): Promise<string> {
-  const apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
-
-  if (!apiKey) {
-    throw new Error('Missing EXPO_PUBLIC_GEMINI_API_KEY environment variable.');
+  if (!supabaseUrl || !supabaseAnonKey) {
+    throw new Error('Missing Supabase environment variables.');
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`;
+  const { data: sessionData } = await supabase.auth.getSession();
+  const accessToken = sessionData.session?.access_token;
 
-  const body = {
-    system_instruction: {
-      parts: [{ text: SYSTEM_PROMPT }],
+  if (!accessToken) {
+    throw new Error('No active session.');
+  }
+
+  const url = `${supabaseUrl}/functions/v1/chat`;
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${accessToken}`,
+      'apikey': supabaseAnonKey,
     },
-    contents: history,
-  };
+    body: JSON.stringify({ history }),
+  });
 
-  let lastError: Error | null = null;
-
-  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-    if (attempt > 0) {
-      const backoffMs = Math.pow(2, attempt - 1) * 1000;
-      await sleep(backoffMs);
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    if (errorData.error === 'RATE_LIMIT_EXCEEDED') {
+      throw new Error('RATE_LIMIT_EXCEEDED');
     }
-
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        if (RETRYABLE_STATUS_CODES.includes(response.status) && attempt < MAX_RETRIES - 1) {
-          lastError = new Error(`Gemini API error: ${response.status} ${errorText}`);
-          continue;
-        }
-        throw new Error(`Gemini API error: ${response.status} ${errorText}`);
-      }
-
-      const data = await response.json();
-      const text = data.candidates[0].content.parts[0].text;
-
-      return text;
-    } catch (err) {
-      lastError = err instanceof Error ? err : new Error(String(err));
-      if (attempt < MAX_RETRIES - 1) {
-        continue;
-      }
-    }
+    throw new Error(`Edge Function error: ${response.status}`);
   }
 
-  throw lastError ?? new Error('Gemini API request failed after retries');
+  const data = await response.json();
+  return data.text;
 }
 
 export async function generateConversationTitle(firstMessage: string): Promise<string> {

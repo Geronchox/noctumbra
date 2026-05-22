@@ -19,7 +19,6 @@ import { supabase } from '../../../lib/supabase';
 import { useConversation } from '../../../hooks/useConversation';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useAuth } from '../../../hooks/useAuth';
-import { checkAndIncrementUsage } from '../../../lib/gemini';
 import { MAX_INPUT_LENGTH } from '@/lib/constants';
 import { Message } from '../../../types';
 
@@ -90,22 +89,10 @@ export default function ChatScreen() {
   }, [messages]);
 
   const handleSend = async () => {
-  if (!inputText.trim()) return;
-
-  //console.log('USER EN HANDLE SEND:', user);  // 
-
-  if (user) {
-    const result = await checkAndIncrementUsage(user.id, supabase);
-    //console.log('RESULT:', result);  //
-    if (!result.allowed) {
-      setShowLimitModal(true);
-      return;
-    }
-  }
-
-  sendMessage(inputText);
-  setInputText('');
-};
+    if (!inputText.trim()) return;
+    sendMessage(inputText);
+    setInputText('');
+  };
 
   function handleRenamePress() {
     setRenameText(title || conversationTitle);
@@ -197,7 +184,11 @@ export default function ChatScreen() {
 
         {error && (
           <View style={styles.errorContainer}>
-            <Text style={[styles.errorText, { color: theme.textSecondary }]}>{error}</Text>
+            <Text style={[styles.errorText, { color: theme.textSecondary }]}>
+              {error === 'RATE_LIMIT_EXCEEDED'
+                ? 'Límite diario alcanzado. Volvé mañana.'
+                : error}
+            </Text>
           </View>
         )}
 
