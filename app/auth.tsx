@@ -2,10 +2,16 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Pressable, StatusBar } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as WebBrowser from 'expo-web-browser';
+import * as AuthSession from 'expo-auth-session';
 import { supabase } from '../lib/supabase';
 import { useTheme } from '../contexts/ThemeContext';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
+
+WebBrowser.maybeCompleteAuthSession();
+
+const redirectTo = AuthSession.makeRedirectUri();
 
 type AuthMode = 'login' | 'register';
 
@@ -64,6 +70,45 @@ export default function AuthScreen() {
     setPassword('');
   }
 
+  async function handleGoogleSignIn() {
+    setError(null);
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo,
+          skipBrowserRedirect: true,
+        },
+      });
+      if (error || !data.url) {
+        setError('No se pudo iniciar el login con Google.');
+        setLoading(false);
+        return;
+      }
+      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+      if (result.type === 'success') {
+        const url = result.url;
+        const params = new URLSearchParams(url.split('#')[1]);
+        const accessToken = params.get('access_token');
+        const refreshToken = params.get('refresh_token');
+        if (accessToken) {
+          await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken ?? '',
+          });
+          router.replace('/(main)/(tabs)/home');
+        } else {
+          setError('No se pudo completar el login. Intentá de nuevo.');
+        }
+      }
+    } catch (err) {
+      setError('Ocurrió un error inesperado.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
   const isLogin = mode === 'login';
 
   return (
@@ -102,6 +147,15 @@ export default function AuthScreen() {
             onPress={handleAuth}
             disabled={loading || !email || !password}
           />
+
+          <Pressable
+            onPress={handleGoogleSignIn}
+            disabled={loading}
+            style={[styles.googleButton, { borderColor: theme.border }]}>
+            <Text style={[styles.googleButtonText, { color: theme.textPrimary }]}>
+              Continuar con Google
+            </Text>
+          </Pressable>
 
           {error && (
             <Text style={styles.errorText}>{error}</Text>
@@ -153,5 +207,16 @@ const styles = StyleSheet.create({
   },
   toggleText: {
     fontSize: 16,
+  },
+  googleButton: {
+    marginTop: 12,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  googleButtonText: {
+    fontSize: 16,
+    fontWeight: '500',
   },
 });

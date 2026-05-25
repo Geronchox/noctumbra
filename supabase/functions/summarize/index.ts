@@ -71,6 +71,8 @@ Rules:
 Format:
 [{"type": "pattern", "content": "..."}, ...]
 
+Write all "content" values in the same language the user wrote in. Do not translate.
+
 Conversation:
 ${serializedHistory}`;
 
@@ -99,13 +101,11 @@ ${serializedHistory}`;
 
     const geminiData = await geminiResponse.json();
     const rawText = geminiData.candidates[0].content.parts[0].text;
-    console.log('[summarize] rawText:', rawText);
 
     // Parse insights — fail silently if not valid
     let insights: { type: string; content: string }[];
     try {
       insights = JSON.parse(rawText);
-      console.log('[summarize] insights:', JSON.stringify(insights));
       if (!Array.isArray(insights)) {
         return new Response(JSON.stringify({ upserted: 0 }), {
           status: 200,
@@ -140,9 +140,9 @@ ${serializedHistory}`;
 
       if (!error) {
         upserted++;
-      } else {
-        console.log('[summarize] upsert error:', JSON.stringify(error));
-      }
+        } else {
+    console.log('[summarize] upsert error:', JSON.stringify(error));
+        }
     }
 
     return new Response(JSON.stringify({ upserted }), {

@@ -40,6 +40,7 @@ export default function ChatScreen() {
   const [renameText, setRenameText] = useState('');
   const flatListRef = useRef<FlatList<Message>>(null);
   const appStateRef = useRef(AppState.currentState);
+  const summarizeCalled = useRef(false);
 
   useEffect(() => {
     warmUpEdgeFunction();
@@ -48,7 +49,11 @@ export default function ChatScreen() {
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (appStateRef.current === 'active' && (nextState === 'background' || nextState === 'inactive')) {
-        summarizeConversation(messages.map((m) => ({ role: m.role, parts: [{ text: m.content }] })));
+        const history = messages.map((m) => ({ role: m.role, parts: [{ text: m.content }] }));
+        if (!summarizeCalled.current) {
+          summarizeCalled.current = true;
+          summarizeConversation(history);
+        }
       }
       appStateRef.current = nextState;
     });
@@ -112,7 +117,11 @@ export default function ChatScreen() {
   };
 
   const handleBack = () => {
-    summarizeConversation(messages.map((m) => ({ role: m.role, parts: [{ text: m.content }] })));
+    const history = messages.map((m) => ({ role: m.role, parts: [{ text: m.content }] }));
+    if (!summarizeCalled.current) {
+      summarizeCalled.current = true;
+      summarizeConversation(history);
+    }
     router.back();
   };
 

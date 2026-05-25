@@ -155,6 +155,10 @@ export async function generateConversationTitle(firstMessage: string): Promise<s
 export async function summarizeConversation(
   history: { role: string; parts: { text: string }[] }[]
 ): Promise<void> {
+  if (history.length < 4) {
+    return;
+  }
+
   const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
