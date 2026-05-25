@@ -12,6 +12,8 @@ import {
   Pressable,
   Modal,
   KeyboardAvoidingView,
+  BackHandler,
+  AppState,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +22,7 @@ import { useConversation } from '../../../hooks/useConversation';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useAuth } from '../../../hooks/useAuth';
 import { MAX_INPUT_LENGTH } from '@/lib/constants';
+import { warmUpEdgeFunction, summarizeConversation } from '@/lib/gemini';
 import { Message } from '../../../types';
 
 export default function ChatScreen() {
@@ -33,10 +36,24 @@ export default function ChatScreen() {
   const [conversationTitle, setConversationTitle] = useState<string>('');
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const [showLimitModal, setShowLimitModal] = useState(false);
   const [showRenameModal, setShowRenameModal] = useState(false);
   const [renameText, setRenameText] = useState('');
   const flatListRef = useRef<FlatList<Message>>(null);
+  const appStateRef = useRef(AppState.currentState);
+
+  useEffect(() => {
+    warmUpEdgeFunction();
+  }, []);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (appStateRef.current === 'active' && (nextState === 'background' || nextState === 'inactive')) {
+        summarizeConversation(messages.map((m) => ({ role: m.role, parts: [{ text: m.content }] })));
+      }
+      appStateRef.current = nextState;
+    });
+    return () => subscription.remove();
+  }, [messages]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -93,6 +110,20 @@ export default function ChatScreen() {
     sendMessage(inputText);
     setInputText('');
   };
+
+  const handleBack = () => {
+    summarizeConversation(messages.map((m) => ({ role: m.role, parts: [{ text: m.content }] })));
+    router.back();
+  };
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [messages]);
 
   function handleRenamePress() {
     setRenameText(title || conversationTitle);
@@ -159,7 +190,7 @@ export default function ChatScreen() {
             Platform.OS === 'android' && { paddingBottom: keyboardHeight },
           ]}>
         <View style={[styles.header, { backgroundColor: theme.surface, borderBottomColor: theme.border, paddingTop: insets.top + 12 }]}>
-          <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backButton}>
+          <Pressable onPress={handleBack} hitSlop={12} style={styles.backButton}>
             <Text style={[styles.backText, { color: theme.textPrimary }]}>←</Text>
           </Pressable>
           <Pressable onLongPress={handleRenamePress} delayLongPress={400} style={{ flex: 1 }}>
@@ -226,30 +257,6 @@ export default function ChatScreen() {
         </View>
         </View>
       </KeyboardAvoidingView>
-
-      <Modal
-        visible={showLimitModal}
-        animationType="fade"
-        transparent={true}
-        onRequestClose={() => setShowLimitModal(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { backgroundColor: theme.surface }]}>
-            <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>
-              Límite diario alcanzado
-            </Text>
-            <Text style={[styles.modalBody, { color: theme.textSecondary }]}>
-              Llegaste a los 40 mensajes de hoy. Tu límite se reinicia a las 00:00 UTC. Volvé mañana para seguir chateando con noctumbra.
-            </Text>
-            <TouchableOpacity
-              style={[styles.modalButton, { backgroundColor: theme.accent }]}
-              onPress={() => setShowLimitModal(false)}>
-              <Text style={[styles.modalButtonText, { color: theme.textPrimary }]}>
-                Entendido
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
 
       <Modal
         visible={showRenameModal}
@@ -409,12 +416,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginBottom: 12,
     textAlign: 'center',
-  },
-  modalBody: {
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: 'center',
-    marginBottom: 24,
   },
   modalButton: {
     borderRadius: 12,

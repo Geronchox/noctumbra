@@ -86,6 +86,14 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  // Keep-alive ping
+  if (req.method === 'GET') {
+    return new Response(JSON.stringify({ status: 'ok' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   try {
     // Verificar auth
     const authHeader = req.headers.get('Authorization');
@@ -114,7 +122,54 @@ Deno.serve(async (req: Request) => {
     }
 
     // Parsear body
-    const { history } = await req.json();
+    const body = await req.json();
+
+    // titleOnly mode — generate conversation title
+    if (body.titleOnly === true) {
+      if (!body.message) {
+        return new Response(JSON.stringify({ error: 'Missing message for title generation' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`;
+
+      const geminiResponse = await fetch(geminiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [{
+                text: `Based on this first message, generate a short conversation title (3 to 5 words max). Return ONLY the title in the same language the user wrote in, no punctuation, no quotes, no explanation. Message: ${body.message}`,
+              }],
+            },
+          ],
+        }),
+      });
+
+      if (!geminiResponse.ok) {
+        return new Response(JSON.stringify({ error: 'Gemini error' }), {
+          status: 502,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      const geminiData = await geminiResponse.json();
+      const title = geminiData.candidates[0].content.parts[0].text;
+
+      return new Response(JSON.stringify({ title: title.trim() }), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    }
+
+    const { history } = body;
 
     if (!history || !Array.isArray(history)) {
       return new Response(JSON.stringify({ error: 'Invalid request body' }), {
@@ -132,6 +187,22 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    // Load memory
+    let memoryPrompt = '';
+    try {
+      const { data: memoryRows } = await supabase
+        .from('user_memory')
+        .select('type, content')
+        .eq('user_id', user.id);
+
+      if (memoryRows && memoryRows.length > 0) {
+        const lines = memoryRows.map((row) => `- ${row.content} (${row.type})`);
+        memoryPrompt = '\n\nLo que sabés de esta persona hasta ahora:\n' + lines.join('\n');
+      }
+    } catch {
+      // Memory is optional — continue normally
+    }
+
     // Llamar a Gemini
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`;
 
@@ -139,7 +210,7 @@ Deno.serve(async (req: Request) => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        system_instruction: { parts: [{ text: SYSTEM_PROMPT + memoryPrompt }] },
         contents: history,
       }),
     });
