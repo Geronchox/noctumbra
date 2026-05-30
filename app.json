@@ -18,6 +18,7 @@
     },
     "android": {
       "backgroundColor": "#0D1117",
+      "package": "com.geronchox.noctumbra",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#0D1117"
@@ -30,6 +31,12 @@
     },
     "plugins": [
       "expo-web-browser"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "18f69c56-fe2e-44bb-849f-26bdbc2e8e6b"
+      }
+    },
+    "owner": "geronchox"
   }
 }

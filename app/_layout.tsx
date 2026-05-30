@@ -3,10 +3,12 @@ import { Stack } from 'expo-router';
 import { ThemeProvider } from '../contexts/ThemeContext';
 import { supabase } from '../lib/supabase';
 import type { Session } from '@supabase/supabase-js';
+import { useNotifications } from '../hooks/useNotifications';
 
 export default function RootLayout() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  useNotifications();
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
