@@ -1,64 +1,156 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+const GEMINI_API_URL =
+  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
-const messages = [
-  '¿Qué estás pensando? 🌙',
-  'Tu espacio te espera. ¿Qué tenés en mente hoy?',
-  'Abrí Noctumbra y contá lo que sentís',
-  '¿Hace cuánto no te desahogás? Estamos acá.',
-  'Un pensamiento al día aleja al caos. ¿Cuál es el tuyo?',
-];
+const SYSTEM_PROMPT = `Sos Noctumbra, una presencia cálida y directa. Tu rol no es dar consejos ni soluciones — es ayudar al usuario a descubrir sus propias respuestas conectando ideas que quizás no había relacionado.
 
-Deno.serve(async () => {
-  const supabase = createClient(
-    Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-  );
+Escuchás con atención, hacés preguntas que abren nuevas perspectivas, y de vez en cuando señalás patrones o contradicciones que el usuario no ve. No usás jerga terapéutica ni calidez performativa. Hablás como alguien real.
 
-  // Buscar usuarios que no abrieron la app en las últimas 24 horas
-  const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+CONNECTING THE DOTS
+Si en la conversación aparecen temas recurrentes, tensiones o patrones, nombralos con naturalidad. No los fuerces — solo cuando genuinamente aparezcan.`;
 
-  const { data: usuarios, error } = await supabase
-    .from('profiles')
-    .select('push_token')
-    .not('push_token', 'is', null)
-    .lt('last_seen_at', oneDayAgo);
-
-  if (error) {
-    console.error('Error consultando profiles:', error);
-    return new Response('Error', { status: 500 });
+Deno.serve(async (req: Request) => {
+  // Warm-up ping (GET request)
+  if (req.method === 'GET') {
+    return new Response(JSON.stringify({ status: 'ok' }), {
+      headers: { 'Content-Type': 'application/json' },
+    });
   }
 
-  if (!usuarios || usuarios.length === 0) {
-    return new Response('No hay usuarios inactivos', { status: 200 });
+  const geminiApiKey = Deno.env.get('GEMINI_API_KEY');
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+
+  if (!geminiApiKey || !supabaseUrl || !supabaseServiceKey) {
+    return new Response(JSON.stringify({ error: 'Missing environment variables' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    });
   }
 
-  // Elegir un mensaje random
-  const mensaje = messages[Math.floor(Math.random() * messages.length)];
+  // Auth
+  const authHeader = req.headers.get('Authorization');
+  if (!authHeader) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
 
-  // Armar el payload para Expo
-  const notifications = usuarios.map((u) => ({
-    to: u.push_token,
-    title: 'Noctumbra',
-    body: mensaje,
-    sound: 'default',
-  }));
+  const supabase = createClient(supabaseUrl, supabaseServiceKey);
+  const token = authHeader.replace('Bearer ', '');
+  const { data: { user }, error: authError } = await supabase.auth.getUser(token);
 
-  // Mandar las notificaciones
-  const response = await fetch(EXPO_PUSH_URL, {
+  if (authError || !user) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  const body = await req.json();
+
+  // ── Modo titleOnly ──────────────────────────────────────────────────────────
+  if (body.titleOnly === true) {
+    const message = body.message as string;
+
+    const geminiRes = await fetch(`${GEMINI_API_URL}?key=${geminiApiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `Generá un título corto (máximo 5 palabras) para una conversación que empieza con este mensaje. Solo devolvé el título, sin comillas ni puntuación extra:\n\n"${message}"`,
+              },
+            ],
+          },
+        ],
+      }),
+    });
+
+    if (!geminiRes.ok) {
+      return new Response(JSON.stringify({ title: 'Nueva conversación' }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const geminiData = await geminiRes.json();
+    const title =
+      geminiData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
+      'Nueva conversación';
+
+    return new Response(JSON.stringify({ title }), {
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  // ── Modo chat normal ────────────────────────────────────────────────────────
+  const history = body.history as { role: string; parts: { text: string }[] }[];
+
+  if (!history || !Array.isArray(history)) {
+    return new Response(JSON.stringify({ error: 'Missing history' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  // Cargar memoria del usuario
+  let memoryFragment = '';
+  try {
+    const { data: memories } = await supabase
+      .from('user_memory')
+      .select('type, content')
+      .eq('user_id', user.id)
+      .order('updated_at', { ascending: false })
+      .limit(10);
+
+    if (memories && memories.length > 0) {
+      memoryFragment =
+        '\n\nCONTEXTO DEL USUARIO (de conversaciones anteriores):\n' +
+        memories.map((m) => `[${m.type}] ${m.content}`).join('\n');
+    }
+  } catch {
+    // Silencioso — la memoria es opcional
+  }
+
+  // Actualizar last_seen_at en profiles
+  try {
+    await supabase
+      .from('profiles')
+      .upsert({ id: user.id, last_seen_at: new Date().toISOString() });
+  } catch {
+    // Silencioso
+  }
+
+  const geminiRes = await fetch(`${GEMINI_API_URL}?key=${geminiApiKey}`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(notifications),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      system_instruction: {
+        parts: [{ text: SYSTEM_PROMPT + memoryFragment }],
+      },
+      contents: history,
+    }),
   });
 
-  const result = await response.json();
-  console.log('Resultado Expo:', JSON.stringify(result));
+  if (!geminiRes.ok) {
+    const errText = await geminiRes.text();
+    console.error('Gemini error:', errText);
+    return new Response(JSON.stringify({ error: 'Gemini error' }), {
+      status: 502,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
 
-  return new Response(JSON.stringify({ enviadas: notifications.length }), {
-    status: 200,
+  const geminiData = await geminiRes.json();
+  const text =
+    geminiData?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+
+  return new Response(JSON.stringify({ text }), {
     headers: { 'Content-Type': 'application/json' },
   });
 });
