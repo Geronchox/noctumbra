@@ -1,46 +1,75 @@
-// Follow this setup guide to integrate the Deno language server with your editor:
-// https://deno.land/manual/getting_started/setup_your_environment
-// This enables autocomplete, go to definition, etc.
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-// Setup type definitions for built-in Supabase Runtime APIs
-import "@supabase/functions-js/edge-runtime.d.ts";
-import { withSupabase } from "@supabase/server";
+const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 
-console.log("Hello from Functions!");
+const MESSAGES = [
+  '¿Qué estás pensando? 🌙',
+  'Noctumbra te espera. ¿Qué hay en tu cabeza? 🌙',
+  'A veces escribirlo ayuda. ¿Qué está pasando? 🌙',
+  '¿Cómo terminó el día? 🌙',
+  'Hay algo que procesar. Noctumbra escucha. 🌙',
+];
 
-// This endpoint uses 'publishable' | 'secret' access, apiKey is required.
-// Use publishable for Client-facing, key-validated endpoints
-// Use secret for Server-to-server, internal calls
-export default {
-  fetch: withSupabase({ auth: ["publishable", "secret"] }, async (req, ctx) => {
-    // Called by another service with a secret key
-    // ctx.supabaseAdmin bypasses RLS — use for privileged operations
-    /*
-    if (ctx.authMode === "secret") {
-      const { user_id } = await req.json();
-      const { data } = await ctx.supabaseAdmin.auth.admin.getUserById(user_id);
+Deno.serve(async (req: Request) => {
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 
-      return Response.json({
-        email: data?.user?.email,
-      });
-    }
-    */
-
-    const { name } = await req.json();
-
-    return Response.json({
-      message: `Hello ${name}!`,
+  if (!supabaseUrl || !supabaseServiceKey) {
+    return new Response(JSON.stringify({ error: 'Missing environment variables' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
     });
-  }),
-};
+  }
 
-/* To invoke locally:
+  const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-  1. Run `supabase start` (see: https://supabase.com/docs/reference/cli/supabase-start)
-  2. Make an HTTP request:
+  // Fetch users who haven't been seen in the last 1 minute (for testing)
+  // Change to 24 hours in production: new Date(Date.now() - 24 * 60 * 60 * 1000)
+  const threshold = new Date(Date.now() - 1 * 60 * 1000).toISOString();
 
-  curl -i --location --request POST 'http://127.0.0.1:54321/functions/v1/send-reengagement-notifications' \
-    --header 'apiKey: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' \
-    --data '{"name":"Functions"}'
+  const { data: profiles, error } = await supabase
+    .from('profiles')
+    .select('id, push_token')
+    .not('push_token', 'is', null)
+    .lt('last_seen_at', threshold);
 
-*/
+  if (error) {
+    console.error('Error fetching profiles:', error);
+    return new Response(JSON.stringify({ error: 'DB error' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (!profiles || profiles.length === 0) {
+    console.log('No users to notify');
+    return new Response(JSON.stringify({ notified: 0 }), {
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  const messages = profiles.map((profile) => ({
+    to: profile.push_token,
+    sound: 'default',
+    title: 'Noctumbra',
+    body: MESSAGES[Math.floor(Math.random() * MESSAGES.length)],
+    data: { screen: 'chat' },
+  }));
+
+  const expoRes = await fetch(EXPO_PUSH_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'Accept-Encoding': 'gzip, deflate',
+    },
+    body: JSON.stringify(messages),
+  });
+
+  const expoData = await expoRes.json();
+  console.log('Expo push response:', JSON.stringify(expoData));
+
+  return new Response(JSON.stringify({ notified: profiles.length, expoData }), {
+    headers: { 'Content-Type': 'application/json' },
+  });
+});

@@ -4,4 +4,4 @@ dist/
 .env
 *.log
 .DS_Store
-google-services.json
+

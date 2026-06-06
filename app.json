@@ -19,7 +19,7 @@
     "android": {
       "backgroundColor": "#0D1117",
       "package": "com.geronchox.noctumbra",
-      "googleServicesFile": "$GOOGLE_SERVICES_JSON",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#F7F5FF"
