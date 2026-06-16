@@ -25,7 +25,7 @@ Deno.serve(async (req: Request) => {
 
   // Fetch users who haven't been seen in the last 1 minute (for testing)
   // Change to 24 hours in production: new Date(Date.now() - 24 * 60 * 60 * 1000)
-  const threshold = new Date(Date.now() - 1 * 60 * 1000).toISOString();
+  const threshold = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
   const { data: profiles, error } = await supabase
     .from('profiles')
