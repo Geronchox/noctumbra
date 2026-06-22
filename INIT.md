@@ -1,8 +1,8 @@
-# Umbra — INIT
+# Noctumbra — INIT
 
 ## Qué es este proyecto
 
-Umbra es una app móvil de reflexión personal. La IA actúa como compañero de pensamiento — ayuda al usuario a ver sus propios pensamientos con más claridad. No es un chatbot genérico ni un coach motivacional.
+Noctumbra es una app móvil de bienestar emocional y reflexión personal. La IA actúa como compañero de pensamiento — ayuda al usuario a descubrir sus propias respuestas conectando ideas de forma no lineal. No es un chatbot genérico ni un coach motivacional. Hace mejores preguntas en lugar de dar respuestas rápidas, y extrae insights del usuario automáticamente para construir una capa de memoria persistente.
 
 ---
 
@@ -13,9 +13,10 @@ Umbra es una app móvil de reflexión personal. La IA actúa como compañero de 
 - No agregar dependencias nuevas. El árbol de Expo SDK 54 es frágil — cualquier paquete mal versionado rompe todo.
 - No inventar lógica de auth. Supabase Auth maneja todo el ciclo de sesión.
 - No agregar validaciones redundantes en el cliente para lo que ya cubre RLS.
-- El modelo de Gemini va en una sola constante en `lib/gemini.ts`, fácilmente intercambiable.
+- El modelo de Gemini se configura dentro de cada Edge Function. `lib/gemini.ts` es solo transporte HTTP.
 - Código explícito y verboso. Sin abstracciones innecesarias.
 - Todos los colores vienen de `useTheme()`. Ningún color hardcodeado salvo `'#FF6B6B'` (rojo de peligro en settings).
+- `keyboardVerticalOffset` en `chat/[id].tsx` está hardcodeado intencionalmente. No modificar sin instrucción explícita.
 
 ---
 
@@ -23,63 +24,128 @@ Umbra es una app móvil de reflexión personal. La IA actúa como compañero de 
 
 | Capa | Tecnología |
 |------|-----------|
-| Frontend | Expo SDK 54 / React Native |
-| Routing | Expo Router (file-based) |
+| Frontend | Expo SDK 54 / React Native 0.81.5 |
+| Routing | Expo Router v6 (file-based) |
 | Backend / Auth / DB | Supabase |
 | Almacenamiento de sesión | expo-secure-store |
-| IA | Google Gemini 2.5 Flash Lite |
+| IA (chat) | Google Gemini 2.5 Flash (`gemini-2.5-flash`) |
+| IA (summarize) | Google Gemini 2.5 Flash Lite (`gemini-2.5-flash-lite`) |
 | Lenguaje | TypeScript |
+| Package manager | pnpm (EAS CLI: excepción global vía npm) |
 
 ---
 
 ## Pantallas
 
-1. **Onboarding** `app/onboarding.tsx` — Qué es Umbra + botón de entrar.
-2. **Auth** `app/auth.tsx` — Login y registro con Supabase Auth.
-3. **Home** `app/(main)/home.tsx` — Header + conversaciones recientes (top 5) + FAB para nueva conversación.
-4. **Chat** `app/(main)/chat/[id].tsx` — Conversación específica con la IA.
-5. **Settings** `app/(main)/settings.tsx` — Tema claro/oscuro + opciones de cuenta.
+1. **Onboarding** `app/onboarding.tsx` — Presentación de Noctumbra + botón de entrar.
+2. **Auth** `app/auth.tsx` — Login y registro (email + Google OAuth).
+3. **Confirm** `app/confirm.tsx` — Confirmación de email post-registro.
+4. **Home** `app/(main)/(tabs)/home.tsx` — Conversaciones recientes + todas + FAB para nueva conversación.
+5. **New** `app/(main)/(tabs)/new.tsx` — Tab "+" que crea nueva conversación y navega a chat.
+6. **Chat** `app/(main)/chat/[id].tsx` — Conversación específica con la IA.
+7. **Settings** `app/(main)/settings.tsx` — Tema claro/oscuro + opciones de cuenta.
 
 ---
 
 ## Estructura de carpetas
-umbra/
+noctumbra/
+
 ├── app/
-│   ├── _layout.tsx               # Root layout, ThemeProvider + auth state
+
+│   ├── _layout.tsx               # Root layout — ThemeProvider + auth state + useNotifications
+
 │   ├── index.tsx                 # Redirige según si hay sesión o no
-│   ├── onboarding.tsx
-│   ├── auth.tsx
+
+│   ├── onboarding.tsx            # Presentación de la app
+
+│   ├── auth.tsx                  # Login/registro (email + Google OAuth)
+
+│   ├── confirm.tsx               # Confirmación de email
+
 │   └── (main)/
+
 │       ├── _layout.tsx           # Stack que contiene Tabs + settings
-│       ├── settings.tsx          # Configuración (pushed en stack)
-│       ├── home.tsx              # Pantalla principal
+
+│       ├── settings.tsx          # Configuración (pushed en stack, tiene swipe back)
+
+│       ├── (tabs)/
+
+│       │   ├── _layout.tsx       # Tab bar (home + new) — tabs ocultos visualmente, controlados por FAB
+
+│       │   ├── home.tsx          # Pantalla principal: conversaciones recientes + todas
+
+│       │   └── new.tsx           # Tab "+" — crea conversación y navega a chat/[id]
+
 │       └── chat/
-│           └── [id].tsx          # Conversación específica
+
+│           └── [id].tsx          # Conversación específica con la IA
+
 │
+
 ├── contexts/
+
 │   └── ThemeContext.tsx          # ThemeProvider + useTheme()
+
 │
+
 ├── components/
-│   ├── ui/
-│   │   ├── Button.tsx
-│   │   └── Input.tsx
-│   └── chat/
-│       ├── MessageBubble.tsx
-│       └── MessageInput.tsx
+
+│   └── ui/
+
+│       ├── Button.tsx
+
+│       └── Input.tsx
+
 │
+
 ├── lib/
+
 │   ├── supabase.ts               # Cliente de Supabase
-│   ├── gemini.ts                 # Cliente de Gemini + SYSTEM_PROMPT
+
+│   ├── gemini.ts                 # Transporte HTTP hacia la Edge Function chat (sin SYSTEM_PROMPT)
+
 │   ├── theme.ts                  # DARK_THEME, LIGHT_THEME, Theme type
+
 │   └── constants.ts              # Constantes no-color (COLORS fue removido)
+
 │
+
 ├── hooks/
+
 │   ├── useAuth.ts                # Manejo de sesión
-│   └── useConversation.ts        # Lógica de mensajes y conversación
+
+│   ├── useConversation.ts        # Lógica de mensajes y conversación activa
+
+│   └── useNotifications.ts      # Permisos push + upsert de push_token en profiles
+
 │
+
 ├── types/
+
 │   └── index.ts                  # Tipos globales
+
 │
+
+├── supabase/
+
+│   ├── migrations/               # SQL documentación del schema (aplicado manualmente en Dashboard)
+
+│   └── functions/
+
+│       ├── chat/
+
+│       │   └── index.ts          # SYSTEM_PROMPT, Gemini 2.5 Flash, lectura user_memory, upsert profiles
+
+│       ├── summarize/
+
+│       │   └── index.ts          # Extrae memoria al cerrar conversación → user_memory
+
+│       └── send-reengagement-notifications/
+
+│           └── index.ts          # Push notifications de reenganche (pg_cron 18:00 UTC diario)
+
+│
+
 └── assets/
 
 ---
@@ -95,16 +161,27 @@ umbra/
 
 ## Flujo de navegación
 App abre
-├── Sin sesión → onboarding → auth → (main)
+
+├── Sin sesión → onboarding → auth → confirm (si email) → (main)
+
 └── Con sesión → (main)
-│
-Stack
+Stack (main)
+
 ├── Tabs
+
 │   ├── home          ← pantalla principal
-│   └── + (FAB)       ← crea conversación y navega a chat/[id]
-└── settings          ← router.push, tiene swipe back
-│
-chat/[id].tsx
+
+│   └── new           ← crea conversación y navega a chat/[id]
+
+└── settings          ← router.push('/(main)/settings'), tiene swipe back
+chat/[id].tsx         ← fuera del tab bar, dentro del stack
+
+---
+
+## SYSTEM_PROMPT
+
+Vive hardcodeado en `supabase/functions/chat/index.ts`. **No modificar sin instrucción explícita.**
+`lib/gemini.ts` es solo transporte HTTP — no contiene el prompt.
 
 ---
 
@@ -134,6 +211,7 @@ export type Conversation = {
 ### Tablas
 
 ```sql
+-- Conversaciones del usuario
 create table conversations (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid not null references auth.users(id) on delete cascade,
@@ -141,6 +219,7 @@ create table conversations (
   created_at  timestamptz not null default now()
 );
 
+-- Mensajes de cada conversación
 create table messages (
   id               uuid primary key default gen_random_uuid(),
   conversation_id  uuid not null references conversations(id) on delete cascade,
@@ -148,18 +227,39 @@ create table messages (
   content          text not null,
   created_at       timestamptz not null default now()
 );
+
+-- Rate limiting por usuario (estructura exacta: ver supabase/functions/chat/index.ts)
+create table usage (
+  -- columnas definidas en la Edge Function
+);
+
+-- Perfil de usuario: push token y última sesión
+create table profiles (
+  id           uuid primary key references auth.users(id) on delete cascade,
+  push_token   text,
+  last_seen_at timestamptz
+);
+
+-- Memoria persistente entre conversaciones
+create table user_memory (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  type       text not null,
+  content    text not null,
+  updated_at timestamptz not null default now(),
+  unique (user_id, type)
+);
 ```
 
 ### RLS
 
 ```sql
 alter table conversations enable row level security;
-alter table messages enable row level security;
-
 create policy "usuario ve sus conversaciones"
   on conversations for all
   using (auth.uid() = user_id);
 
+alter table messages enable row level security;
 create policy "usuario ve sus mensajes"
   on messages for all
   using (
@@ -167,6 +267,20 @@ create policy "usuario ve sus mensajes"
       select id from conversations where user_id = auth.uid()
     )
   );
+
+alter table profiles enable row level security;
+create policy "usuario ve su perfil"
+  on profiles for all
+  using (auth.uid() = id);
+
+alter table user_memory enable row level security;
+create policy "usuario ve su memoria"
+  on user_memory for all
+  using (auth.uid() = user_id);
+
+-- Necesario para Edge Functions que usan adminClient (service_role)
+grant all on profiles to service_role;
+grant all on user_memory to service_role;
 ```
 
 ### Índices
@@ -174,22 +288,37 @@ create policy "usuario ve sus mensajes"
 ```sql
 create index on conversations(user_id);
 create index on messages(conversation_id, created_at);
+create index on user_memory(user_id, type);
 ```
 
 ---
 
-## System prompt de Umbra
+## Edge Functions
 
-Va hardcodeado en `lib/gemini.ts` como `SYSTEM_PROMPT`. No modificar sin instrucción explícita.
+| Función | Trigger | Responsabilidad |
+|---------|---------|----------------|
+| `chat` | Cliente (`lib/gemini.ts`) | SYSTEM_PROMPT, Gemini 2.5 Flash, lectura `user_memory`, upsert `profiles.last_seen_at` |
+| `summarize` | Cliente (al cerrar chat) | Extrae memoria de la conversación → upsert `user_memory` vía Gemini 2.5 Flash Lite |
+| `send-reengagement-notifications` | pg_cron (18:00 UTC diario) | Busca usuarios con `last_seen_at > 24h`, envía push vía Expo Push API |
 
 ---
 
-## Lo que NO existe todavía
+## Features implementados
 
-- Memoria entre conversaciones
-- Títulos autogenerados por IA
-- Categorías o tags en conversaciones
-- Resúmenes automáticos
-- Búsqueda semántica / embeddings
-- Modo voz
-- Mood tracking
+- ✅ Auth: email + Google OAuth (Android confirmado)
+- ✅ Conversaciones con Gemini 2.5 Flash
+- ✅ Títulos autogenerados por IA (en primer mensaje)
+- ✅ Historial de conversaciones
+- ✅ Memoria persistente entre conversaciones (`user_memory`)
+- ✅ Dark/light theme
+- ✅ Push notifications: arquitectura completa implementada (tabla `profiles`, hook `useNotifications`, Edge Function, cron job). Entrega end-to-end sin confirmar.
+
+---
+
+## Deuda técnica conocida
+
+- ❌ Push notifications: entrega end-to-end sin confirmar. Hipótesis sin probar: usar `firebase-adminsdk-fbsvc` en Expo en lugar de la service account manual `expo-push`.
+- ❌ Rate limiting: el cliente maneja `RATE_LIMIT_EXCEEDED` pero la Edge Function `chat` no lo implementa todavía. Gap conocido — pendiente Fase 4 del refactor.
+- ⚠️ `google-services.json` trackeado en git. Repo privado — deuda aceptada temporalmente.
+- ⚠️ `keyboardVerticalOffset` hardcodeado en `chat/[id].tsx`. Valor intencional por visual correctness en dispositivos específicos. No tocar.
+- ⚠️ `supabase/migrations/` no existe — el schema se aplicó manualmente vía Supabase Dashboard. Los archivos en esa carpeta son documentación, no se aplican automáticamente.
