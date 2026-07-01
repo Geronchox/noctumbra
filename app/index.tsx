@@ -1,25 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Redirect } from 'expo-router';
-import { supabase } from '../lib/supabase';
-import type { Session } from '@supabase/supabase-js';
+import { useAuthContext } from '../contexts/AuthContext';
 
 export default function Index() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setLoading(false);
-    });
-  }, []);
+  const { session, loading } = useAuthContext();
 
   if (loading) {
     return null;
   }
 
   if (session) {
-    return <Redirect href="/(main)/home" />;
+    return <Redirect href="/(main)/(tabs)/home" />;
   }
 
   return <Redirect href="/onboarding" />;

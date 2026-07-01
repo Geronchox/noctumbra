@@ -18,7 +18,7 @@ type AuthMode = 'login' | 'register';
 export default function AuthScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { theme } = useTheme();
+  const { theme, themeKey } = useTheme();
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -113,7 +113,7 @@ export default function AuthScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
-      <StatusBar barStyle={theme.background === '#0F0F12' ? 'light-content' : 'dark-content'} />
+      <StatusBar barStyle={themeKey === 'dark' ? 'light-content' : 'dark-content'} />
       <KeyboardAvoidingView
         style={[styles.container, { backgroundColor: theme.background }]}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
