@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { callGemini, generateConversationTitle } from '../lib/gemini';
 import { Message } from '../types';
@@ -9,6 +9,11 @@ export function useConversation(conversationId: string) {
   const [sending, setSending] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [title, setTitle] = useState<string>('');
+
+  const messagesRef = useRef<Message[]>([]);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     async function fetchMessages() {
@@ -58,14 +63,16 @@ export function useConversation(conversationId: string) {
 
       if (userMessageError) {
         console.error('Error inserting user message:', userMessageError);
-        setSending(false);
+        setError('No se pudo enviar el mensaje. Intentá de nuevo.');
         return;
       }
 
       const userMessage = userMessageData as Message;
       setMessages((prev) => [...prev, userMessage]);
 
-      if (messages.length === 0) {
+      const currentMessages = messagesRef.current;
+
+      if (currentMessages.length === 0) {
         const generatedTitle = await generateConversationTitle(content.trim());
         await supabase
           .from('conversations')
@@ -74,7 +81,7 @@ export function useConversation(conversationId: string) {
         setTitle(generatedTitle);
       }
 
-      const history = messages
+      const history = currentMessages
         .concat(userMessage)
         .map((msg) => ({
           role: msg.role === 'user' ? 'user' : 'model',
@@ -95,7 +102,7 @@ export function useConversation(conversationId: string) {
 
       if (assistantMessageError) {
         console.error('Error inserting assistant message:', assistantMessageError);
-        setSending(false);
+        setError('No se pudo guardar la respuesta. Intentá de nuevo.');
         return;
       }
 
@@ -111,7 +118,7 @@ export function useConversation(conversationId: string) {
     } finally {
       setSending(false);
     }
-  }, [conversationId, messages, sending]);
+  }, [conversationId, sending]);
 
   return { messages, loading, sending, error, sendMessage, title };
 }

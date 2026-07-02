@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback } from 'react';
 import {
   Alert,
   View,
@@ -12,8 +12,9 @@ import {
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { supabase } from '../../../lib/supabase';
 import { useTheme } from '../../../contexts/ThemeContext';
+import { useAuth } from '../../../hooks/useAuth';
+import { useConversations } from '../../../hooks/useConversations';
 import type { Conversation } from '../../../types';
 
 function getRelativeTime(dateString: string): string {
@@ -36,50 +37,27 @@ export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [allConversations, setAllConversations] = useState<Conversation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const {
+    conversations,
+    allConversations,
+    loading,
+    fetchConversations,
+    createConversation,
+    deleteConversation,
+  } = useConversations();
 
   useFocusEffect(
     useCallback(() => {
       fetchConversations();
-    }, [])
+    }, [fetchConversations])
   );
-
-  async function fetchConversations() {
-    setLoading(true);
-    try {
-      const { data: recentData, error: recentError } = await supabase
-        .from('conversations')
-        .select('id, title, created_at')
-        .order('created_at', { ascending: false })
-        .limit(3);
-
-      const { data: allData, error: allError } = await supabase
-        .from('conversations')
-        .select('id, title, created_at')
-        .order('created_at', { ascending: false });
-
-      if (recentError || allError) {
-        setConversations([]);
-        setAllConversations([]);
-      } else {
-        setConversations(recentData as Conversation[]);
-        setAllConversations(allData as Conversation[]);
-      }
-    } catch (err) {
-      setConversations([]);
-      setAllConversations([]);
-    } finally {
-      setLoading(false);
-    }
-  }
 
   function handleConversationPress(conversationId: string) {
     router.push(`/(main)/chat/${conversationId}`);
   }
 
-  async function handleDeleteConversation(conversationId: string) {
+  function handleDeleteConversation(conversationId: string) {
     Alert.alert(
       'Eliminar conversación',
       '¿Estás seguro? Esta acción no se puede deshacer.',
@@ -88,23 +66,18 @@ export default function HomeScreen() {
         {
           text: 'Eliminar',
           style: 'destructive',
-          onPress: async () => {
-            const { error } = await supabase
-              .from('conversations')
-              .delete()
-              .eq('id', conversationId);
-
-            if (error) {
-              console.error('Error deleting conversation:', error.message);
-              return;
-            }
-
-            setConversations((prev) => prev.filter((c) => c.id !== conversationId));
-            setAllConversations((prev) => prev.filter((c) => c.id !== conversationId));
-          },
+          onPress: () => deleteConversation(conversationId),
         },
       ]
     );
+  }
+
+  async function handleCreateConversation() {
+    if (!user) return;
+    const id = await createConversation(user.id);
+    if (id) {
+      router.push(`/(main)/chat/${id}`);
+    }
   }
 
   function renderItem({ item }: { item: Conversation }) {
@@ -147,6 +120,8 @@ export default function HomeScreen() {
     );
   }
 
+  const slicedConversations = allConversations.slice(3);
+
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View
@@ -173,16 +148,16 @@ export default function HomeScreen() {
           </React.Fragment>
         ))}
 
-        {allConversations.length > 3 && (
+        {slicedConversations.length > 0 && (
           <>
             <View style={[styles.sectionDivider, { backgroundColor: theme.border }]} />
             <View style={styles.sectionLabelContainer}>
               <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>TODAS</Text>
             </View>
-            {allConversations.slice(3).map((item, index) => (
+            {slicedConversations.map((item, index) => (
               <React.Fragment key={item.id}>
                 {renderItem({ item })}
-                {index < allConversations.length - 6 && renderSeparator()}
+                {index < slicedConversations.length - 1 && renderSeparator()}
               </React.Fragment>
             ))}
           </>
@@ -192,28 +167,11 @@ export default function HomeScreen() {
       </ScrollView>
 
       <TouchableOpacity
-        style={[styles.fab, { backgroundColor: theme.accent, bottom: insets.bottom + 24, right: insets.right + 24 }]}
-        onPress={async () => {
-          const { data: sessionData } = await supabase.auth.getSession();
-          const currentUser = sessionData.session?.user;
-          if (!currentUser) return;
-
-          const { data, error } = await supabase
-            .from('conversations')
-            .insert({
-              user_id: currentUser.id,
-              title: 'Nueva conversación',
-            })
-            .select()
-            .single();
-
-          if (error) {
-            console.error('Error creating conversation:', error);
-            return;
-          }
-
-          router.push(`/(main)/chat/${data.id}`);
-        }}>
+        style={[
+          styles.fab,
+          { backgroundColor: theme.accent, bottom: insets.bottom + 24, right: insets.right + 24 },
+        ]}
+        onPress={handleCreateConversation}>
         <Text style={styles.fabIcon}>+</Text>
       </TouchableOpacity>
     </View>
