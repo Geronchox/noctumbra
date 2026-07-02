@@ -172,7 +172,7 @@ export default function HomeScreen() {
           { backgroundColor: theme.accent, bottom: insets.bottom + 24, right: insets.right + 24 },
         ]}
         onPress={handleCreateConversation}>
-        <Text style={styles.fabIcon}>+</Text>
+        <Text style={[styles.fabIcon, { color: theme.surfaceRaised }]}>+</Text>
       </TouchableOpacity>
     </View>
   );
@@ -269,7 +269,6 @@ const styles = StyleSheet.create({
   },
   fabIcon: {
     fontSize: 32,
-    color: '#FFFFFF',
     fontWeight: '300',
     lineHeight: 32,
   },
