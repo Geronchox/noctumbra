@@ -98,6 +98,38 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  // Rate limiting (server-side)
+  const DAILY_LIMIT = 50;
+  const today = new Date().toISOString().slice(0, 10);
+
+  try {
+    const { data: usageRow } = await supabase
+      .from('usage')
+      .select('id, count')
+      .eq('user_id', user.id)
+      .eq('date', today)
+      .maybeSingle();
+
+    if (usageRow) {
+      if (usageRow.count >= DAILY_LIMIT) {
+        return new Response(JSON.stringify({ error: 'RATE_LIMIT_EXCEEDED' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      await supabase
+        .from('usage')
+        .update({ count: usageRow.count + 1 })
+        .eq('id', usageRow.id);
+    } else {
+      await supabase
+        .from('usage')
+        .insert({ user_id: user.id, date: today, count: 1 });
+    }
+  } catch (err) {
+    console.error('[rate-limit] check failed (fail open):', err);
+  }
+
   // Cargar memoria del usuario
   let memoryFragment = '';
   try {

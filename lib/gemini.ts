@@ -153,12 +153,8 @@ export async function generateConversationTitle(firstMessage: string): Promise<s
 // ─── Resumen / extracción de memoria ──────────────────────────────────────────
 
 export async function summarizeConversation(
-  history: { role: string; parts: { text: string }[] }[]
+  conversationId: string
 ): Promise<void> {
-  if (history.length < 4) {
-    return;
-  }
-
   const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -177,7 +173,7 @@ export async function summarizeConversation(
         'Authorization': `Bearer ${accessToken}`,
         'apikey': supabaseAnonKey,
       },
-      body: JSON.stringify({ history }),
+      body: JSON.stringify({ conversationId }),
     });
   } catch {
     // Silencioso — nunca debe afectar al usuario

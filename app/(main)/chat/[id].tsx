@@ -51,16 +51,15 @@ export default function ChatScreen() {
         appStateRef.current === 'active' &&
         (nextState === 'background' || nextState === 'inactive')
       ) {
-        const history = messages.map((m) => ({ role: m.role, parts: [{ text: m.content }] }));
         if (!summarizeCalled.current) {
           summarizeCalled.current = true;
-          summarizeConversation(history);
+          summarizeConversation(id as string);
         }
       }
       appStateRef.current = nextState;
     });
     return () => subscription.remove();
-  }, [messages]);
+  }, [id]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -101,10 +100,9 @@ export default function ChatScreen() {
   }, [messages]);
 
   function handleBack() {
-    const history = messages.map((m) => ({ role: m.role, parts: [{ text: m.content }] }));
     if (!summarizeCalled.current) {
       summarizeCalled.current = true;
-      summarizeConversation(history);
+      summarizeConversation(id as string);
     }
     router.back();
   }

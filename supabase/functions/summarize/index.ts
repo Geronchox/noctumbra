@@ -43,14 +43,47 @@ Deno.serve(async (req: Request) => {
     }
 
     // Parse body
-    const { history } = await req.json();
+    const { conversationId } = await req.json();
 
-    if (!history || !Array.isArray(history)) {
+    if (!conversationId || typeof conversationId !== 'string') {
       return new Response(JSON.stringify({ error: 'Invalid request body' }), {
         status: 400,
         headers: { 'Content-Type': 'application/json' },
       });
     }
+
+    // Verify ownership before touching any messages
+    const { data: conversation, error: convError } = await adminClient
+      .from('conversations')
+      .select('id, user_id')
+      .eq('id', conversationId)
+      .maybeSingle();
+
+    if (convError || !conversation || conversation.user_id !== user.id) {
+      return new Response(JSON.stringify({ error: 'Forbidden' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Reconstruct history server-side, do not trust client-provided messages
+    const { data: messageRows, error: messagesError } = await adminClient
+      .from('messages')
+      .select('role, content')
+      .eq('conversation_id', conversationId)
+      .order('created_at', { ascending: true });
+
+    if (messagesError || !messageRows || messageRows.length === 0) {
+      return new Response(JSON.stringify({ error: 'No messages found' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const history = messageRows.map((m) => ({
+      role: m.role === 'assistant' ? 'model' : m.role,
+      parts: [{ text: m.content }],
+    }));
 
     // Serialize history for prompt
     const serializedHistory = JSON.stringify(history);
@@ -141,7 +174,7 @@ ${serializedHistory}`;
       if (!error) {
         upserted++;
         } else {
-    console.log('[summarize] upsert error:', JSON.stringify(error));
+    console.error('[summarize] upsert error:', JSON.stringify(error));
         }
     }
 
