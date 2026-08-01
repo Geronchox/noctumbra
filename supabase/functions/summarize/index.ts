@@ -80,6 +80,16 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    // Skip summarization for very short conversations — not enough signal
+    // to extract meaningful insights, and avoids wasting a Gemini call.
+    const MIN_MESSAGES_FOR_SUMMARY = 4;
+    if (messageRows.length < MIN_MESSAGES_FOR_SUMMARY) {
+      return new Response(JSON.stringify({ upserted: 0, skipped: 'too_short' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
     const history = messageRows.map((m) => ({
       role: m.role === 'assistant' ? 'model' : m.role,
       parts: [{ text: m.content }],
