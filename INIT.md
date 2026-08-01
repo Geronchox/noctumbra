@@ -228,9 +228,13 @@ create table messages (
   created_at       timestamptz not null default now()
 );
 
--- Rate limiting por usuario (estructura exacta: ver supabase/functions/chat/index.ts)
+-- Rate limiting por usuario: 50 mensajes/día, fail-open
 create table usage (
-  -- columnas definidas en la Edge Function
+  id       uuid primary key default gen_random_uuid(),
+  user_id  uuid not null references auth.users(id) on delete cascade,
+  date     date not null,
+  count    integer not null default 0,
+  unique (user_id, date)
 );
 
 -- Perfil de usuario: push token y última sesión
@@ -297,9 +301,9 @@ create index on user_memory(user_id, type);
 
 | Función | Trigger | Responsabilidad |
 |---------|---------|----------------|
-| `chat` | Cliente (`lib/gemini.ts`) | SYSTEM_PROMPT, Gemini 2.5 Flash, lectura `user_memory`, upsert `profiles.last_seen_at` |
-| `summarize` | Cliente (al cerrar chat) | Extrae memoria de la conversación → upsert `user_memory` vía Gemini 2.5 Flash Lite |
-| `send-reengagement-notifications` | pg_cron (18:00 UTC diario) | Busca usuarios con `last_seen_at > 24h`, envía push vía Expo Push API |
+| `chat` | Cliente (`lib/gemini.ts`) | Auth → rate limit server-side (50 msj/día/usuario, fail-open, tabla `usage`) → SYSTEM_PROMPT, Gemini 2.5 Flash, lectura `user_memory`, upsert `profiles.last_seen_at` |
+| `summarize` | Cliente (al cerrar chat / AppState background) | Recibe solo `conversationId` (no `history`). Valida ownership contra `conversations.user_id` (403 si no coincide). Reconstruye el historial server-side desde `messages`. Si la conversación tiene menos de 4 mensajes, no sumariza. Extrae memoria → upsert `user_memory` vía Gemini 2.5 Flash Lite |
+| `send-reengagement-notifications` | pg_cron (18:00 UTC diario) | Requiere header `x-cron-secret` que coincida con el secret `CRON_SECRET` (401 si falta o no coincide). Busca usuarios con `last_seen_at > 24h`, envía push vía Expo Push API |
 
 ---
 
@@ -311,14 +315,18 @@ create index on user_memory(user_id, type);
 - ✅ Historial de conversaciones
 - ✅ Memoria persistente entre conversaciones (`user_memory`)
 - ✅ Dark/light theme
+- ✅ Rate limiting server-side: 50 mensajes/día por usuario, fail-open (tabla `usage`)
 - ✅ Push notifications: arquitectura completa implementada (tabla `profiles`, hook `useNotifications`, Edge Function, cron job). Entrega end-to-end sin confirmar.
 
 ---
 
 ## Deuda técnica conocida
 
-- ❌ Push notifications: entrega end-to-end sin confirmar. Hipótesis sin probar: usar `firebase-adminsdk-fbsvc` en Expo en lugar de la service account manual `expo-push`.
-- ❌ Rate limiting: el cliente maneja `RATE_LIMIT_EXCEEDED` pero la Edge Function `chat` no lo implementa todavía. Gap conocido — pendiente Fase 4 del refactor.
+- ❌ Push notifications: entrega end-to-end a un dispositivo físico nunca fue confirmada directamente. La protección del cron (`x-cron-secret`) y la llamada a Expo Push API devuelven `status: ok`, pero eso no garantiza que la notificación llegue — tratar como sin confirmar hasta verla en un dispositivo real. Hipótesis sin probar: usar `firebase-adminsdk-fbsvc` en Expo en lugar de la service account manual `expo-push`.
+- ⚠️ Rate limiting per-user (50/día) SÍ está implementado en `chat`. Lo que falta es un techo AGREGADO cross-usuario (global daily message ceiling) para proteger el gasto total de API — diseñado pero no implementado.
 - ⚠️ `google-services.json` trackeado en git. Repo privado — deuda aceptada temporalmente.
 - ⚠️ `keyboardVerticalOffset` hardcodeado en `chat/[id].tsx`. Valor intencional por visual correctness en dispositivos específicos. No tocar.
-- ⚠️ `supabase/migrations/` no existe — el schema se aplicó manualmente vía Supabase Dashboard. Los archivos en esa carpeta son documentación, no se aplican automáticamente.
+- ⚠️ `supabase/migrations/` solo documenta `profiles` y `user_memory` — `usage`, `conversations` y `messages` no tienen archivo de migración. El schema real se aplicó manualmente vía Supabase Dashboard.
+- ❌ `app/confirm.tsx` tiene colores hardcodeados (`#534AB7`, `#0D1117`, `#A09DC0`) en vez de `useTheme()` — viola la regla de "todos los colores vienen de useTheme()". Pendiente de fix (próximo en la lista de tareas).
+- ⚠️ Splash screen (`app.json` → `splash.backgroundColor`) está en `#F7F5FF` (claro) mientras que `android.backgroundColor` es `#0D1117` (oscuro) — inconsistencia sin confirmar si es intencional.
+- ⚠️ La clave de SecureStore para el tema sigue siendo `'umbra_theme'` (nombre viejo de la app) — se mantiene a propósito para no resetear la preferencia de tema de usuarios existentes.

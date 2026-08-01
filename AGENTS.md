@@ -159,11 +159,11 @@ Edge Functions that use `adminClient` (service role key) bypass RLS intentionall
 
 | Function | Trigger | Responsibility |
 |----------|---------|---------------|
-| `chat` | Client (`lib/gemini.ts`) | SYSTEM_PROMPT, Gemini 2.5 Flash call, read `user_memory`, upsert `profiles.last_seen_at` |
-| `summarize` | Client (on chat close / AppState background) | Extract memory from conversation → upsert `user_memory` via Gemini 2.5 Flash Lite |
-| `send-reengagement-notifications` | pg_cron (18:00 UTC daily) | Find users with `last_seen_at > 24h`, send push via Expo Push API |
+| `chat` | Client (`lib/gemini.ts`) | Auth check → server-side rate limit (50 msg/day/user, fail-open, table `usage`) → SYSTEM_PROMPT, Gemini 2.5 Flash call, read `user_memory`, upsert `profiles.last_seen_at` |
+| `summarize` | Client (on chat close / AppState background) | Receives `conversationId` only (not `history`). Validates ownership against `conversations.user_id` (403 if mismatch). Reconstructs history server-side from `messages`. Skips summarization if conversation has fewer than 4 messages. Extracts memory → upsert `user_memory` via Gemini 2.5 Flash Lite |
+| `send-reengagement-notifications` | pg_cron (18:00 UTC daily) | Requires `x-cron-secret` header matching `CRON_SECRET` env secret (401 if missing/wrong). Finds users with `last_seen_at > 24h`, sends push via Expo Push API |
 
-**Rate limiting note:** `lib/gemini.ts` handles `RATE_LIMIT_EXCEEDED` on the client side, but the `chat` Edge Function does not yet implement server-side rate limiting. This is a known gap — do not assume it works server-side.
+**Rate limiting:** implemented server-side in `chat`, per-user, 50 messages/day, fail-open (if the check itself errors, the request is not blocked). Uses the `usage` table (`user_id`, `date`, `count`). A separate *global* daily ceiling across all users (to cap aggregate Gemini API spend) is designed but NOT implemented — do not assume it exists.
 
 ---
 
@@ -171,6 +171,8 @@ Edge Functions that use `adminClient` (service role key) bypass RLS intentionall
 
 - `keyboardVerticalOffset` hardcoded in `chat/[id].tsx` — intentional, device-specific visual fix.
 - `google-services.json` tracked in git — repo is private, accepted as temporary debt.
-- No `supabase/migrations/` applied automatically — schema was applied manually via Supabase Dashboard. Files in that folder are documentation only.
-- Push notification delivery unconfirmed end-to-end — architecture complete, delivery never verified.
-- Rate limiting not implemented server-side in `chat` Edge Function.
+- No `supabase/migrations/` applied automatically — schema was applied manually via Supabase Dashboard. Files in that folder are documentation only (and currently only cover `profiles` and `user_memory` — `usage`, `conversations`, and `messages` have no migration file).
+- Push notification delivery to a physical device has never been directly confirmed. The `send-reengagement-notifications` cron protection (`x-cron-secret`) and the Expo Push API call were verified to return `status: ok`, but that alone does not guarantee delivery — treat as unconfirmed until seen on a device.
+- Global daily message ceiling (aggregate cap across all users, separate from the per-user 50/day limit) is designed but not implemented.
+- `app/confirm.tsx` has hardcoded hex colors (`#534AB7`, `#0D1117`, `#A09DC0`) instead of `useTheme()` — violates the no-hardcoded-color rule. Pending fix.
+- SecureStore theme preference key is still `'umbra_theme'` (old app name) — kept intentionally to avoid resetting existing users' theme preference on rename.
