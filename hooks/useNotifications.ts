@@ -36,7 +36,7 @@ async function registerForPushNotifications(): Promise<string | null> {
 
   // Obtener el Expo Push Token
   const tokenData = await Notifications.getExpoPushTokenAsync({
-    projectId: '18f69c56-fe2e-44bb-849f-26bdbc2e8e6b', // lo reemplazamos en un segundo
+    projectId: '18f69c56-fe2e-44bb-849f-26bdbc2e8e6b',
   });
 
   return tokenData.data;
