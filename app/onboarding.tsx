@@ -22,7 +22,7 @@ export default function OnboardingScreen() {
       <View style={[styles.footer, { paddingBottom: insets.bottom + 32 }]}>
         <Pressable
           style={({ pressed }) => [styles.button, { backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 }]}
-          onPress={() => router.push('/auth')}>
+          onPress={() => router.push('/onboarding-quiz')}>
           <Text style={[styles.buttonText, { color: theme.background }]}>Entrar</Text>
         </Pressable>
       </View>

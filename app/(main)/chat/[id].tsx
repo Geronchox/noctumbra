@@ -121,6 +121,7 @@ export default function ChatScreen() {
     setShowRenameModal(true);
   }
 
+
   async function handleRenameConfirm() {
     if (!renameText.trim()) return;
     const { error: renameError } = await supabase

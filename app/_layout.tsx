@@ -21,6 +21,7 @@ function RootLayoutInner() {
       }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="onboarding" />
+      <Stack.Screen name="onboarding-quiz" />
       <Stack.Screen name="auth" />
       <Stack.Screen name="confirm" />
       <Stack.Screen name="(main)" />

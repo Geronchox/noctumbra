@@ -147,20 +147,39 @@ Deno.serve(async (req: Request) => {
     console.error('[global-limit] check failed (fail open):', err);
   }
 
-  // Cargar memoria del usuario
+  // Cargar memoria del usuario — separada en dos niveles de confianza:
+  // (a) onboarding: lo que el usuario declaró explícitamente al registrarse,
+  //     fetched independientemente para que nunca se caiga del límite aunque
+  //     se acumulen muchos insights inferidos con el tiempo.
+  // (b) insights: lo que Gemini fue infiriendo de conversaciones anteriores.
   let memoryFragment = '';
   try {
-    const { data: memories } = await supabase
-      .from('user_memory')
-      .select('type, content')
-      .eq('user_id', user.id)
-      .order('updated_at', { ascending: false })
-      .limit(10);
+    const [{ data: onboardingRow }, { data: insights }] = await Promise.all([
+      supabase
+        .from('user_memory')
+        .select('content')
+        .eq('user_id', user.id)
+        .eq('type', 'onboarding_profile')
+        .maybeSingle(),
+      supabase
+        .from('user_memory')
+        .select('type, content')
+        .eq('user_id', user.id)
+        .neq('type', 'onboarding_profile')
+        .order('updated_at', { ascending: false })
+        .limit(9),
+    ]);
 
-    if (memories && memories.length > 0) {
-      memoryFragment =
-        '\n\nCONTEXTO DEL USUARIO (de conversaciones anteriores):\n' +
-        memories.map((m) => `[${m.type}] ${m.content}`).join('\n');
+    if (onboardingRow?.content) {
+      memoryFragment +=
+        '\n\nPREFERENCIAS QUE EL USUARIO DEFINIÓ EXPLÍCITAMENTE AL REGISTRARSE:\n' +
+        onboardingRow.content;
+    }
+
+    if (insights && insights.length > 0) {
+      memoryFragment +=
+        '\n\nCONTEXTO INFERIDO DE CONVERSACIONES ANTERIORES:\n' +
+        insights.map((m) => `[${m.type}] ${m.content}`).join('\n');
     }
   } catch {
     // Silencioso — la memoria es opcional
