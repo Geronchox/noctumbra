@@ -110,9 +110,10 @@ export function useConversation(conversationId: string) {
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (err) {
       console.error('Error sending message:', err);
+      const message = err instanceof Error ? err.message : '';
       setError(
-        err instanceof Error && err.message === 'RATE_LIMIT_EXCEEDED'
-          ? 'RATE_LIMIT_EXCEEDED'
+        message === 'RATE_LIMIT_EXCEEDED' || message === 'SERVICE_AT_CAPACITY'
+          ? message
           : 'No se pudo obtener respuesta. Intentá de nuevo.'
       );
     } finally {

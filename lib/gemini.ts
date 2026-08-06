@@ -43,8 +43,16 @@ export async function callGemini(
         body,
       });
 
-      // Cold start o Gemini momentáneamente caído → reintentamos
+      // Cold start o Gemini momentáneamente caído → reintentamos.
+      // OJO: un 503 por techo global de mensajes (SERVICE_AT_CAPACITY) NO es
+      // transitorio — no tiene sentido reintentar, hay que cortar al toque.
       if (response.status === 502 || response.status === 503) {
+        const errorBody = await response.json().catch(() => ({}));
+
+        if (errorBody.error === 'SERVICE_AT_CAPACITY') {
+          throw new Error('SERVICE_AT_CAPACITY');
+        }
+
         if (attempt < MAX_RETRIES) {
           if (__DEV__) {
             console.log(

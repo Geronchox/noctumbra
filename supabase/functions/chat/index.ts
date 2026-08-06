@@ -130,6 +130,23 @@ Deno.serve(async (req: Request) => {
     console.error('[rate-limit] check failed (fail open):', err);
   }
 
+  // Global daily ceiling — protects aggregate API spend across all users.
+  // Fail-open: if the check itself errors, we don't block the request.
+  const GLOBAL_DAILY_LIMIT = 850;
+
+  try {
+    const { data: globalCount, error: globalErr } = await supabase.rpc('increment_daily_usage');
+
+    if (!globalErr && typeof globalCount === 'number' && globalCount > GLOBAL_DAILY_LIMIT) {
+      return new Response(JSON.stringify({ error: 'SERVICE_AT_CAPACITY' }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+  } catch (err) {
+    console.error('[global-limit] check failed (fail open):', err);
+  }
+
   // Cargar memoria del usuario
   let memoryFragment = '';
   try {

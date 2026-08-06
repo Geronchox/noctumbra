@@ -178,6 +178,8 @@ export default function ChatScreen() {
               <Text style={[styles.errorText, { color: theme.textSecondary }]}>
                 {error === 'RATE_LIMIT_EXCEEDED'
                   ? 'Límite diario alcanzado. Volvé mañana.'
+                  : error === 'SERVICE_AT_CAPACITY'
+                  ? 'Estamos al tope de mensajes por hoy. Volvé mañana.'
                   : error}
               </Text>
             </View>
