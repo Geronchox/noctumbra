@@ -1,7 +1,11 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const GEMINI_API_URL =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+// Model ID lives in an env var (GEMINI_MODEL) instead of hardcoded in the URL.
+// When Gemini 2.5 Flash eventually gets a real shutdown date, migrating is a
+// `supabase secrets set GEMINI_MODEL=<new-model>` + redeploy — no code change,
+// no PR, no waiting on app store review (this function has no client bundle).
+const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash';
+const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
 const SYSTEM_PROMPT = `Sos Noctumbra, una presencia cálida y directa. Tu rol no es dar consejos ni soluciones — es ayudar al usuario a descubrir sus propias respuestas conectando ideas que quizás no había relacionado.
 
@@ -50,9 +54,67 @@ Deno.serve(async (req: Request) => {
   }
 
   const body = await req.json();
+  const isTitleOnly = body.titleOnly === true;
+
+  // ── Rate limiting (server-side) ──────────────────────────────────────────
+  // Runs for BOTH titleOnly and full chat requests. Previously titleOnly
+  // bypassed both caps entirely — a gap that let title generation spend API
+  // budget with zero quota tracking. Now every authenticated call to this
+  // function, regardless of mode, counts against both caps.
+  const DAILY_LIMIT = 50;
+  const today = new Date().toISOString().slice(0, 10);
+
+  try {
+    const { data: usageRow } = await supabase
+      .from('usage')
+      .select('id, count')
+      .eq('user_id', user.id)
+      .eq('date', today)
+      .maybeSingle();
+
+    if (usageRow) {
+      if (usageRow.count >= DAILY_LIMIT) {
+        return new Response(JSON.stringify({ error: 'RATE_LIMIT_EXCEEDED' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      await supabase
+        .from('usage')
+        .update({ count: usageRow.count + 1 })
+        .eq('id', usageRow.id);
+    } else {
+      await supabase
+        .from('usage')
+        .insert({ user_id: user.id, date: today, count: 1 });
+    }
+  } catch (err) {
+    console.error('[rate-limit] check failed (fail open):', err);
+  }
+
+  // Global daily ceiling — protects aggregate API spend across all users.
+  // Lowered from 850 to 550: the bottom-up cost estimate (system prompt +
+  // growing history + gemini-2.5-flash pricing at $0.30/M input, $2.50/M
+  // output) puts a $10/month budget at ~350-370 msg/day. 550 is a
+  // conservative buffer above that real number without being as loose as
+  // the original 850. Fail-open: if the check itself errors, we don't block.
+  const GLOBAL_DAILY_LIMIT = 550;
+
+  try {
+    const { data: globalCount, error: globalErr } = await supabase.rpc('increment_daily_usage');
+
+    if (!globalErr && typeof globalCount === 'number' && globalCount > GLOBAL_DAILY_LIMIT) {
+      return new Response(JSON.stringify({ error: 'SERVICE_AT_CAPACITY' }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+  } catch (err) {
+    console.error('[global-limit] check failed (fail open):', err);
+  }
 
   // ── Modo titleOnly ──────────────────────────────────────────────────────────
-  if (body.titleOnly === true) {
+  if (isTitleOnly) {
     const message = body.message as string;
 
     const geminiRes = await fetch(`${GEMINI_API_URL}?key=${geminiApiKey}`, {
@@ -96,55 +158,6 @@ Deno.serve(async (req: Request) => {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
     });
-  }
-
-  // Rate limiting (server-side)
-  const DAILY_LIMIT = 50;
-  const today = new Date().toISOString().slice(0, 10);
-
-  try {
-    const { data: usageRow } = await supabase
-      .from('usage')
-      .select('id, count')
-      .eq('user_id', user.id)
-      .eq('date', today)
-      .maybeSingle();
-
-    if (usageRow) {
-      if (usageRow.count >= DAILY_LIMIT) {
-        return new Response(JSON.stringify({ error: 'RATE_LIMIT_EXCEEDED' }), {
-          status: 429,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-      await supabase
-        .from('usage')
-        .update({ count: usageRow.count + 1 })
-        .eq('id', usageRow.id);
-    } else {
-      await supabase
-        .from('usage')
-        .insert({ user_id: user.id, date: today, count: 1 });
-    }
-  } catch (err) {
-    console.error('[rate-limit] check failed (fail open):', err);
-  }
-
-  // Global daily ceiling — protects aggregate API spend across all users.
-  // Fail-open: if the check itself errors, we don't block the request.
-  const GLOBAL_DAILY_LIMIT = 850;
-
-  try {
-    const { data: globalCount, error: globalErr } = await supabase.rpc('increment_daily_usage');
-
-    if (!globalErr && typeof globalCount === 'number' && globalCount > GLOBAL_DAILY_LIMIT) {
-      return new Response(JSON.stringify({ error: 'SERVICE_AT_CAPACITY' }), {
-        status: 503,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-  } catch (err) {
-    console.error('[global-limit] check failed (fail open):', err);
   }
 
   // Cargar memoria del usuario — separada en dos niveles de confianza:
