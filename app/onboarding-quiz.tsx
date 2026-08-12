@@ -15,6 +15,7 @@ type ChoiceIntensityQuestion = {
   questionId: string;
   optionA: string;
   optionB: string;
+  prompt: string;
 };
 
 type SingleSelectQuestion = {
@@ -32,18 +33,21 @@ const QUESTIONS: Question[] = [
     questionId: 'rhythm',
     optionA: 'Cuando algo me preocupa, necesito hablarlo ya.',
     optionB: 'Prefiero darle vueltas en mi cabeza antes de ponerlo en palabras.',
+    prompt: '¿Cómo te sientes al enfrentarte a una situación que te preocupa?',
   },
   {
     type: 'choice_intensity',
     questionId: 'style',
     optionA: 'Prefiero que me hagan preguntas que me ayuden a pensar.',
     optionB: 'Prefiero simplemente poder escribir y que me escuchen, sin muchas preguntas.',
+    prompt: '¿Qué tipo de interacción prefieres cuando necesitas hablar de algo?',
   },
   {
     type: 'choice_intensity',
     questionId: 'usage_pattern',
     optionA: 'Quiero un espacio para momentos puntuales de crisis o decisión.',
     optionB: 'Quiero un hábito diario de reflexión.',
+    prompt: '¿En qué momento sientes que más necesitas este espacio?',
   },
   {
     type: 'single_select',
@@ -61,12 +65,14 @@ const QUESTIONS: Question[] = [
     questionId: 'tone',
     optionA: 'Prefiero un tono más directo y concreto.',
     optionB: 'Prefiero un tono más cálido y pausado.',
+    prompt: '¿Qué tipo de tono te hace sentir más cómodo/a durante la conversación?',
   },
   {
     type: 'choice_intensity',
     questionId: 'depth',
     optionA: 'Me sirve que me repregunten si doy respuestas cortas.',
     optionB: 'Prefiero que respeten si no quiero profundizar en algo.',
+    prompt: '¿Cómo te gustaría que manejara la profundidad de tus respuestas?',
   },
 ];
 
@@ -149,6 +155,7 @@ export default function OnboardingQuizScreen() {
       <View style={styles.content}>
         {question.type === 'choice_intensity' ? (
           <>
+          <Text style={[styles.prompt, { color: theme.textPrimary }]}>{question.prompt}</Text>
             <Pressable
               style={[
                 styles.optionCard,

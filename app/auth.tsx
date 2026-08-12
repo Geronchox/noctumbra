@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { useTheme } from '../contexts/ThemeContext';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
+import * as Linking from 'expo-linking';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -24,6 +25,8 @@ export default function AuthScreen() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  
 
   async function handleAuth() {
     setError(null);
@@ -44,6 +47,9 @@ export default function AuthScreen() {
         const { error } = await supabase.auth.signUp({
           email,
           password,
+          options: {
+            emailRedirectTo: Linking.createURL('/confirm')
+          },
         });
         if (error) {
           setError(error.message);
