@@ -12,6 +12,14 @@ create table if not exists user_memory (
   unique (user_id, type)
 );
 
+
+-- CHECK constraint added manually via Dashboard after this file was first written.
+-- Added 'onboarding_profile' on 13/08/2026 after discovering save-onboarding-profile
+-- and the chat Edge Function's memory queries depended on it, but the constraint
+-- (also added manually, undocumented) never allowed it — caused silent upsert
+-- failures (Postgres error 23514) on every onboarding flush.
+alter table user_memory add constraint user_memory_type_check
+  check (type = any (array['pattern'::text, 'tension'::text, 'topic'::text, 'onboarding_profile'::text]));
 alter table user_memory enable row level security;
 
 create policy "usuario ve su memoria"
