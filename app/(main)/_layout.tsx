@@ -1,7 +1,18 @@
 import React from 'react';
-import { Stack } from 'expo-router';
+import { Stack, Redirect } from 'expo-router';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function MainLayout() {
+  const {loading, session} = useAuth();
+
+  if(loading){
+    return null;
+  }
+
+  if(!session){
+    return <Redirect href="/auth" />; 
+  }
+
   return (
     <Stack
       screenOptions={{
@@ -15,3 +26,4 @@ export default function MainLayout() {
     </Stack>
   );
 }
+
