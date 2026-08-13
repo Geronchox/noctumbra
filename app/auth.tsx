@@ -28,46 +28,54 @@ export default function AuthScreen() {
 
   
 
-  async function handleAuth() {
-    setError(null);
-    setLoading(true);
+async function handleAuth() {
+  setError(null);
+  setLoading(true);
+  let shouldNavigateHome: boolean = true;
 
-    try {
-      if (mode === 'login') {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (error) {
-          setError(error.message);
-          setLoading(false);
-          return;
-        }
-      } else {
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            emailRedirectTo: Linking.createURL('/confirm')
-          },
-        });
-        if (error) {
-          setError(error.message);
-          setLoading(false);
-          return;
-        }
+  try {
+    if (mode === 'login') {
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (error) {
+        setError(error.message);
+        setLoading(false);
+        return;
       }
-      router.replace('/(main)/(tabs)/home');
-    } catch (err) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError('Ocurrió un error inesperado.');
+    } else {
+      const redirectUrl = Linking.createURL('confirm');
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: redirectUrl
+        },
+      });
+      if (error) {
+        setError(error.message);
+        setLoading(false);
+        return;
       }
-    } finally {
-      setLoading(false);
+      if (!data.session) {
+        shouldNavigateHome = false;
+        setError('Revisá tu correo para confirmar tu cuenta antes de ingresar.');
+      }
     }
+    if (shouldNavigateHome) {
+      router.replace('/(main)/(tabs)/home');
+    }
+  } catch (err) {
+    if (err instanceof Error) {
+      setError(err.message);
+    } else {
+      setError('Ocurrió un error inesperado.');
+    }
+  } finally {
+    setLoading(false);
   }
+}
 
   function toggleMode() {
     setMode(mode === 'login' ? 'register' : 'login');
