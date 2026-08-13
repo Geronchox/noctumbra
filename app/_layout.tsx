@@ -3,10 +3,12 @@ import { Stack } from 'expo-router';
 import { ThemeProvider } from '../contexts/ThemeContext';
 import { AuthProvider, useAuthContext } from '../contexts/AuthContext';
 import { useNotifications } from '../hooks/useNotifications';
+import { useAuthDeepLink } from '../hooks/useAuthDeepLink';
 
 function RootLayoutInner() {
   const { loading } = useAuthContext();
   useNotifications();
+  useAuthDeepLink();
 
   if (loading) {
     return null;
