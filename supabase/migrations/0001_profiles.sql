@@ -1,7 +1,6 @@
 -- Migration: profiles table
 -- NOTE: This schema was applied manually via Supabase Dashboard.
--- This file is documentation only — it is NOT applied automatically.
--- Apply manually via Supabase Dashboard > SQL Editor if recreating the project.
+-- For a fresh Supabase project, run the migrations in numeric order.
 
 create table if not exists profiles (
   id           uuid primary key references auth.users(id) on delete cascade,

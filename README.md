@@ -1,92 +1,84 @@
 # Noctumbra
 
-Un diario para Android con IA, pensado para esos días en que cuesta empezar a escribir. La IA no da consejos: hace preguntas, y si volvés otro día puede retomar algo que ya le contaste.
+Desarrollé un diario para Android que te ayuda a empezar a escribir. Podés elegir si preferís que la IA te haga preguntas o te dé espacio. Cuando volvés otro día, puede retomar un tema de una charla anterior.
 
-> **Estado:** en pausa. No está publicada en Google Play y el servidor de IA está sin créditos, así que la app no responde hoy. El código queda como referencia.
-> Más contexto y decisiones de diseño: [gruiz.dev/noctumbra](https://gruiz.dev/noctumbra/)
+**Android · MVP en pausa** · [Ver las cinco pantallas y el proyecto en mi portfolio](https://gruiz.dev/noctumbra/)
 
-<!-- Agregá acá 2 o 3 capturas: ![Inicio](docs/screenshots/inicio.webp) -->
+<p>
+  <img src="docs/screenshots/preferencias.webp" width="30%" alt="Cuestionario para elegir qué tipo de interacción preferís">
+  <img src="docs/screenshots/pregunta.webp" width="30%" alt="Pregunta de apertura para empezar a escribir">
+  <img src="docs/screenshots/chat.webp" width="30%" alt="Ejemplo de una conversación sobre expectativas personales">
+</p>
 
-## Qué hace
+*Preferencias, pregunta inicial y conversación. Vistas de presentación basadas en capturas de Android.*
 
-- **Quiz de onboarding:** cada persona elige cómo quiere conversar (por ejemplo, pocas preguntas). Las respuestas se convierten en instrucciones para el chat **sin gastar una llamada a la IA**.
-- **Chat con memoria entre sesiones:** al terminar una charla, Gemini la resume y guarda patrones, tensiones y temas. En la siguiente conversación se reserva un lugar fijo para las preferencias del quiz y se suman recuerdos, así una charla reciente no desplaza lo que la persona eligió.
-- **Login** con email (con confirmación por enlace) y Google.
-- **Notificaciones push** para volver a la app, disparadas por una función programada.
-- **Tema** claro y oscuro.
-- **Límites de uso:** 50 mensajes por día por persona y un tope global diario, para controlar el gasto.
+## Decisiones de desarrollo
 
-## Stack
+- **Cómo acompañar a cada persona.** El cuestionario tiene seis preguntas opcionales. Convertí las respuestas en instrucciones para el chat con un mapeo en el servidor. Así puedo ajustar el texto sin publicar otra versión de la app ni consumir una llamada a la IA. [Ver el mapeo](supabase/functions/save-onboarding-profile/index.ts)
+- **Qué recordar.** Separé las preferencias del cuestionario de las observaciones que genera la IA. Guardo como máximo un patrón, una tensión y un tema por persona. Cada observación nueva reemplaza a la anterior de su categoría. [Ver el esquema](supabase/migrations/0002_user_memory.sql) · [Ver cómo se arma el contexto](supabase/functions/chat/index.ts)
+- **Confirmación por correo en Android.** El enlace podía abrir la app cuando la pantalla que lo escuchaba ya se había cerrado. Moví el manejo del enlace a la raíz de la app y agregué una comprobación de sesión al entrar a las pantallas privadas. [Ver el manejo de enlaces](hooks/useAuthDeepLink.ts) · [Ver la navegación](app/%28main%29/_layout.tsx)
 
-| Capa | Tecnología |
-|------|-----------|
-| App | Expo SDK 54, React Native, TypeScript |
-| Navegación | Expo Router (rutas por archivos) |
-| Backend, auth y base | Supabase (Auth, PostgreSQL con RLS, Edge Functions en Deno) |
-| IA | Gemini 2.5 Flash para conversar, Flash Lite para resumir |
-| Sesión en el dispositivo | expo-secure-store |
-| Gestor de paquetes | pnpm |
+## Arquitectura
 
-## Cómo se conecta todo
-
-```
-App móvil  →  Supabase Edge Functions  →  Gemini
-                     ↓
-              PostgreSQL (RLS)
+```mermaid
+flowchart LR
+    App["Android · Expo y React Native"] --> Auth["Supabase Auth"]
+    App -->|Historial| DB["PostgreSQL con RLS"]
+    App -->|Sesión y mensajes| Edge["Edge Functions · Deno"]
+    Edge -->|Perfil y memoria| DB
+    Edge -->|Chat y resúmenes| IA["Gemini"]
 ```
 
-La app **nunca** habla con Gemini ni tiene su key. Todas las llamadas a la IA salen de las Edge Functions, que validan el token del usuario antes de hacer nada.
+Escribí la app en TypeScript con Expo SDK 54 y Expo Router. La sesión se guarda en SecureStore. Las llamadas a Gemini salen del servidor.
 
-| Función | Para qué |
-|---------|----------|
-| `chat` | Conversa con Gemini, arma el contexto con memoria y aplica los límites de uso |
-| `summarize` | Resume una charla y actualiza la memoria (verifica que la charla sea de quien la pide) |
-| `save-onboarding-profile` | Guarda las respuestas del quiz como perfil |
-| `send-reengagement-notifications` | Manda pushes; la dispara un cron protegido con `CRON_SECRET` |
+| Función | Responsabilidad |
+| --- | --- |
+| [chat](supabase/functions/chat/index.ts) | Arma el contexto, conversa y genera títulos. Configuré 50 solicitudes diarias por persona y 550 en total. Tanto el título como la respuesta consumen cuota. |
+| [summarize](supabase/functions/summarize/index.ts) | Al salir del chat o pasar la app a segundo plano, comprueba quién es el dueño de la charla y recupera sus mensajes. A partir de cuatro mensajes puede extraer recuerdos. |
+| [save-onboarding-profile](supabase/functions/save-onboarding-profile/index.ts) | Guarda las preferencias cuando la persona inicia sesión. |
+| [send-reengagement-notifications](supabase/functions/send-reengagement-notifications/index.ts) | Una tarea programada solicita recordatorios a Expo Push para quienes llevan más de 24 horas sin actividad. |
 
-## Estructura
+## Estado del MVP
 
-```
-app/          Pantallas (Expo Router): onboarding, quiz, auth, home, chat, settings
-components/   UI y piezas del chat
-contexts/     Sesión (AuthContext) y tema (ThemeContext)
-hooks/        Auth, deep link de confirmación, conversaciones, notificaciones
-lib/          Cliente de Supabase y transporte HTTP hacia las funciones
-supabase/     Edge Functions, migraciones SQL y config
-```
+La app quedó en pausa antes de publicarse en Google Play. El servicio de IA de mi instalación está sin créditos. Para probar el chat necesitás tus propios servicios. La entrega de notificaciones en un dispositivo físico quedó pendiente de verificación.
 
-## Correrlo en local
+En el MVP usé Gemini 2.5 Flash para conversar y Flash Lite para resumir. El chat admite cambiar de modelo con `GEMINI_MODEL`. El modelo de resumen está fijado en el código y su disponibilidad depende de la cuenta de Google. [Disponibilidad de los modelos](https://ai.google.dev/gemini-api/docs/deprecations)
 
-Necesitás Node, pnpm, un proyecto de Supabase y una key de Gemini.
+## Ejecutar en Android
 
-1. Instalá dependencias:
+Necesitás Node.js compatible con Expo SDK 54, pnpm, la CLI de Supabase, un proyecto nuevo de Supabase, acceso a Gemini y un entorno de [desarrollo Android configurado para Expo](https://docs.expo.dev/get-started/set-up-your-environment/).
+
+1. Instalá las dependencias y prepará el archivo local de configuración.
+
    ```bash
-   pnpm install
+   pnpm install --frozen-lockfile
+   cp .env.example .env
    ```
-2. Creá un `.env` en la raíz (ver `.env.example`):
+
+   Completá `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_ANON_KEY` con la URL y la clave pública del proyecto. Guardá las credenciales privadas en los secretos de las Edge Functions.
+
+2. En el editor SQL de una **base de Supabase vacía**, ejecutá los cuatro archivos de [migraciones](supabase/migrations/) en orden, de `0001` a `0004`. Crean seis tablas, sus políticas de acceso y el contador global. Si ya tenés un esquema creado a mano, comparalo antes de aplicar los archivos.
+
+3. En Supabase Auth habilitá el registro con correo y su confirmación. Agregá `noctumbra://confirm` a las URL permitidas. Para Google, configurá también el proveedor OAuth y la URL de retorno que genera [AuthSession](app/auth.tsx) en tu build. El archivo local `supabase/config.toml` usa valores de desarrollo.
+
+4. En el panel de Supabase, configurá `GEMINI_API_KEY` y `GEMINI_MODEL` para las funciones. Vinculá tu proyecto y desplegá las funciones de la app.
+
    ```bash
-   EXPO_PUBLIC_SUPABASE_URL=https://TU-PROYECTO.supabase.co
-   EXPO_PUBLIC_SUPABASE_ANON_KEY=tu_publishable_o_anon_key
+   supabase login
+   supabase link --project-ref TU_PROJECT_REF
+   supabase functions deploy chat
+   supabase functions deploy summarize
+   supabase functions deploy save-onboarding-profile
    ```
-3. Creá las tablas aplicando `supabase/migrations/` desde el SQL Editor del dashboard (son documentación, no se aplican solas).
-4. Cargá los secrets de las funciones y desplegalas:
-   ```bash
-   supabase secrets set GEMINI_API_KEY=... GEMINI_MODEL=gemini-2.5-flash CRON_SECRET=...
-   supabase functions deploy
-   ```
-5. Levantá la app. Usa `expo-dev-client` y notificaciones, así que lo más cómodo es un development build:
+
+5. Para usar tu propio proyecto de Firebase, descargá la configuración Android de tu aplicación como `google-services.json` en la raíz. El paquete declarado en [app.json](app.json) es `com.geronchox.noctumbra`. Compilá la app en un emulador o dispositivo conectado.
+
    ```bash
    pnpm android
    ```
 
-> La `anon`/publishable key de Supabase es pública por diseño. La seguridad la dan las políticas RLS de cada tabla.
+### Recordatorios opcionales
 
-## Qué aprendí / decisiones
+Para probar las notificaciones usá un dispositivo físico, tu propio proyecto de Expo y credenciales FCM. Actualizá el identificador de proyecto en [app.json](app.json) y [useNotifications.ts](hooks/useNotifications.ts). Configurá `CRON_SECRET` en Supabase, desplegá `send-reengagement-notifications` y programá la llamada diaria con el encabezado `x-cron-secret`. La programación del MVP se hizo desde el panel.
 
-- **Separar lo declarado de lo inferido:** las preferencias del quiz y los recuerdos que infiere la IA viven en tipos distintos de memoria, para que uno no pise al otro.
-- **Costos acotados desde el servidor:** límites por usuario y globales, con un contador atómico en la base para evitar condiciones de carrera.
-- **Confirmación de correo en Android:** el enlace se procesaba en una pantalla que podía dejar de estar activa; moví esa lógica a la raíz de la app y verifico la sesión antes de mostrar conversaciones.
-
-## Autor
-
-Gerónimo Ruiz · [gruiz.dev](https://gruiz.dev) · [LinkedIn](https://www.linkedin.com/in/geronimo-ruiz-531613303/)
+[Más detalles de implementación](INIT.md) · [Gerónimo Ruiz](https://gruiz.dev) · [LinkedIn](https://www.linkedin.com/in/geronimo-ruiz-531613303/)

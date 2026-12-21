@@ -101,7 +101,7 @@ noctumbra/
 │   └── index.ts                   # Tipos globales
 │
 ├── supabase/
-│   ├── migrations/                # SQL documentación — cubre profiles, user_memory, daily_usage (conversations/messages/usage NO tienen migración)
+│   ├── migrations/                # SQL de las seis tablas, políticas y contador global
 │   └── functions/
 │       ├── chat/
 │       │   └── index.ts           # Auth → rate limit doble → SYSTEM_PROMPT + memoria → Gemini 2.5 Flash
@@ -155,7 +155,7 @@ Vive hardcodeado en `supabase/functions/chat/index.ts`. **No modificar sin instr
 
 Se le inyecta memoria en dos niveles de confianza antes de cada llamada a Gemini:
 1. **Onboarding**: lo que el usuario declaró explícitamente en el quiz (`user_memory.type = 'onboarding_profile'`), siempre incluido si existe.
-2. **Insights inferidos**: hasta 9 registros de `user_memory` (tipos `pattern`, `tension`, `topic`) generados por la función `summarize` de conversaciones anteriores.
+2. **Recuerdos inferidos**. La consulta pide hasta nueve filas, pero la restricción única por usuario y tipo permite guardar hasta tres recuerdos, uno de cada tipo (`pattern`, `tension`, `topic`). Cada actualización reemplaza el contenido anterior de su tipo.
 
 ---
 
@@ -182,127 +182,16 @@ export type Conversation = {
 
 ## Base de datos — Supabase
 
-### Tablas
+Las [migraciones](supabase/migrations/) son la fuente del esquema para instalaciones nuevas. Aplicar los archivos una sola vez, en orden, sobre una base de Supabase vacía.
 
-```sql
--- Conversaciones del usuario
-create table conversations (
-  id          uuid primary key default gen_random_uuid(),
-  user_id     uuid not null references auth.users(id) on delete cascade,
-  title       text not null default 'Nueva conversación',
-  created_at  timestamptz not null default now()
-);
+| Archivo | Tablas y acceso |
+| --- | --- |
+| [0001](supabase/migrations/0001_profiles.sql) | Cada persona accede a su perfil en `profiles`. |
+| [0002](supabase/migrations/0002_user_memory.sql) | `user_memory` guarda una fila por usuario y tipo, con cuatro tipos permitidos. |
+| [0003](supabase/migrations/0003_daily_usage.sql) | `daily_usage` registra el consumo global con la función atómica `increment_daily_usage()`. |
+| [0004](supabase/migrations/0004_conversations_messages_usage.sql) | `conversations` pertenece a cada usuario. `messages` hereda la propiedad de la conversación y se elimina en cascada. Las funciones del servidor administran `usage` y el contador global. |
 
--- Mensajes de cada conversación
-create table messages (
-  id               uuid primary key default gen_random_uuid(),
-  conversation_id  uuid not null references conversations(id) on delete cascade,
-  role             text not null check (role in ('user', 'assistant')),
-  content          text not null,
-  created_at       timestamptz not null default now()
-);
-
--- Rate limiting por usuario: 50 mensajes/día, fail-open
-create table usage (
-  id       uuid primary key default gen_random_uuid(),
-  user_id  uuid not null references auth.users(id) on delete cascade,
-  date     date not null,
-  count    integer not null default 0,
-  unique (user_id, date)
-);
-
--- Rate limiting GLOBAL: techo agregado cross-usuario, 550 mensajes/día, fail-open
--- Sin RLS habilitado directo — deny-all, solo se accede vía increment_daily_usage() (security definer)
-create table daily_usage (
-  date  date primary key,
-  count integer not null default 0
-);
-
-create or replace function increment_daily_usage()
-returns integer
-language plpgsql
-security definer
-as $$
-declare
-  new_count integer;
-begin
-  insert into daily_usage (date, count)
-  values (current_date, 1)
-  on conflict (date)
-  do update set count = daily_usage.count + 1
-  returning count into new_count;
-
-  return new_count;
-end;
-$$;
-
--- Perfil de usuario: push token y última sesión
-create table profiles (
-  id           uuid primary key references auth.users(id) on delete cascade,
-  push_token   text,
-  last_seen_at timestamptz
-);
-
--- Memoria persistente entre conversaciones
-create table user_memory (
-  id         uuid primary key default gen_random_uuid(),
-  user_id    uuid not null references auth.users(id) on delete cascade,
-  type       text not null,
-  content    text not null,
-  updated_at timestamptz not null default now(),
-  unique (user_id, type)
-);
-
--- CHECK constraint agregada a mano el 13/08/2026 después de descubrir que
--- save-onboarding-profile necesitaba el tipo 'onboarding_profile' y la
--- constraint original (también manual, sin documentar) no lo permitía —
--- causaba fallos silenciosos de upsert (Postgres error 23514).
-alter table user_memory add constraint user_memory_type_check
-  check (type = any (array['pattern'::text, 'tension'::text, 'topic'::text, 'onboarding_profile'::text]));
-```
-
-### RLS
-
-```sql
-alter table conversations enable row level security;
-create policy "usuario ve sus conversaciones"
-  on conversations for all
-  using (auth.uid() = user_id);
-
-alter table messages enable row level security;
-create policy "usuario ve sus mensajes"
-  on messages for all
-  using (
-    conversation_id in (
-      select id from conversations where user_id = auth.uid()
-    )
-  );
-
-alter table profiles enable row level security;
-create policy "usuario ve su perfil"
-  on profiles for all
-  using (auth.uid() = id);
-
-alter table user_memory enable row level security;
-create policy "usuario ve su memoria"
-  on user_memory for all
-  using (auth.uid() = user_id);
-
-alter table daily_usage enable row level security;
--- Deny-all intencional: sin policies, solo accesible vía increment_daily_usage() (security definer)
-
--- Necesario para Edge Functions que usan adminClient (service_role)
-grant all on profiles to service_role;
-grant all on user_memory to service_role;
-```
-
-### Índices
-
-```sql
-create index on conversations(user_id);
-create index on messages(conversation_id, created_at);
-create index on user_memory(user_id, type);
-```
+El MVP original se configuró manualmente desde el panel. La tarea programada y la configuración de los proveedores de autenticación se gestionan por separado. Ver la [guía de instalación](README.md#ejecutar-en-android).
 
 ---
 
@@ -310,7 +199,7 @@ create index on user_memory(user_id, type);
 
 | Función | Trigger | Responsabilidad |
 |---------|---------|------------------|
-| `chat` | Cliente (`lib/gemini.ts`) | Auth → rate limit por usuario (`usage`, 50 msj/día, fail-open) → rate limit global (`daily_usage` vía `increment_daily_usage()`, 550 msj/día entre todos los usuarios, fail-open) → SYSTEM_PROMPT + memoria (perfil de onboarding + insights inferidos), Gemini 2.5 Flash, upsert `profiles.last_seen_at`. También maneja modo `titleOnly` (genera título corto) — **cuenta contra los dos límites igual que el chat normal**, sin excepción. |
+| `chat` | Cliente (`lib/gemini.ts`) | Auth → rate limit por usuario (`usage`, 50 solicitudes/día, fail-open) → rate limit global (`daily_usage` vía `increment_daily_usage()`, 550 solicitudes/día entre todos los usuarios, fail-open) → SYSTEM_PROMPT + memoria (perfil de onboarding + insights inferidos), Gemini 2.5 Flash, upsert `profiles.last_seen_at`. También maneja modo `titleOnly` (genera título corto) — **cuenta contra los dos límites igual que el chat normal**, sin excepción. |
 | `save-onboarding-profile` | Cliente (`AuthContext`, flusheado desde un borrador en SecureStore en cada auth event) | Mapea respuestas del quiz (`choice_intensity` / `single_select`) a texto en lenguaje natural vía diccionarios server-side, upsert en `user_memory` (`type='onboarding_profile'`). `questionId`s desconocidos se ignoran en silencio. |
 | `summarize` | Cliente (al cerrar chat / AppState background) | Recibe solo `conversationId` (no `history`). Valida ownership contra `conversations.user_id` (403 si no coincide). Reconstruye el historial server-side desde `messages`. Si la conversación tiene menos de 4 mensajes, no sumariza. Extrae memoria → upsert `user_memory` vía Gemini 2.5 Flash Lite. |
 | `send-reengagement-notifications` | pg_cron (18:00 UTC diario) | Requiere header `x-cron-secret` que coincida con el secret `CRON_SECRET` (401 si falta o no coincide). Busca usuarios con `last_seen_at > 24h`, envía push vía Expo Push API. |
@@ -338,17 +227,14 @@ create index on user_memory(user_id, type);
 ## Deuda técnica conocida
 
 - ❌ Push notifications: entrega end-to-end a un dispositivo físico nunca fue confirmada directamente. La protección del cron (`x-cron-secret`) y la llamada a Expo Push API devuelven `status: ok`, pero eso no garantiza que la notificación llegue — tratar como sin confirmar hasta verla en un dispositivo real.
-- ⚠️ `supabase/migrations/` solo documenta `profiles`, `user_memory` y `daily_usage` — `conversations`, `messages` y `usage` no tienen archivo de migración. El schema real se aplicó manualmente vía Supabase Dashboard.
 - ⚠️ `keyboardVerticalOffset` hardcodeado en `chat/[id].tsx`. Valor intencional por visual correctness en dispositivos específicos. No tocar.
 - ❌ `app/confirm.tsx` tiene colores hardcodeados (`#534AB7`, `#0D1117`, `#A09DC0`) en vez de `useTheme()` — viola la regla de "todos los colores vienen de useTheme()". Pendiente de fix.
-- ⚠️ `google-services.json` trackeado en git. Repo privado — deuda aceptada temporalmente.
+- La configuración Android de Firebase en `google-services.json` identifica el proyecto del MVP. Para usar otro proyecto, seguí el [README](README.md#ejecutar-en-android).
 - ⚠️ La clave de SecureStore para el tema sigue siendo `'umbra_theme'` (nombre viejo de la app) — se mantiene a propósito para no resetear la preferencia de tema de usuarios existentes.
-- ⚠️ Techo global de 550 msj/día es un buffer conservador, no el número real de presupuesto — el sustentable real para el budget objetivo ronda 350–370/día. Discrepancia reconocida, no resuelta.
+- El tope global cuenta solicitudes. El presupuesto depende también del modelo, del historial y de la longitud de las respuestas.
 
 ---
 
-## Pendiente (no-código)
+## Estado de publicación
 
-- Privacy Policy — escribir y publicar en `gruiz.dev`.
-- Data Safety form en Google Play Console.
-- Submit a review de Google Play (timeline puede extenderse 1-2 semanas para cuentas nuevas manejando datos personales).
+El MVP de Android está en pausa y quedó en borrador en Google Play. El [repositorio](https://github.com/Geronchox/noctumbra) es público. La [política de privacidad](https://gruiz.dev/privacy-policy) y la [eliminación de cuenta](https://gruiz.dev/eliminar-cuenta.html) están publicadas.
