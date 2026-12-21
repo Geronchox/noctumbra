@@ -131,13 +131,13 @@ Stack (main)                            [session guard lives HERE — protects e
 
 ## DB Schema
 
-Six tables. See `INIT.md` for full SQL. `supabase/migrations/` covers `profiles`, `user_memory`, `daily_usage` — `conversations`, `messages`, and `usage` have no migration file (applied manually via Supabase Dashboard, undocumented in SQL).
+The four files in `supabase/migrations/` define all six tables for a fresh Supabase database. See `INIT.md` for the mapping and `README.md` for setup.
 
 | Table | Ownership boundary |
 |-------|--------------------|
 | `conversations` | `user_id = auth.uid()` |
 | `messages` | via `conversation_id → conversations.user_id` |
-| `usage` | per-user daily rate limit (`user_id`, `date`, `count`) — no migration file |
+| `usage` | per-user daily rate limit (`user_id`, `date`, `count`) |
 | `daily_usage` | global daily ceiling, single row per date, incremented via `increment_daily_usage()` RPC (security definer) |
 | `profiles` | `id = auth.uid()` — stores `push_token`, `last_seen_at` |
 | `user_memory` | `user_id = auth.uid()` — unique on `(user_id, type)`. `type` CHECK constraint: `pattern`, `tension`, `topic`, `onboarding_profile` |
@@ -150,23 +150,21 @@ Edge Functions that use `adminClient` (service role key) bypass RLS intentionall
 
 | Function | Trigger | Responsibility |
 |----------|---------|-----------------|
-| `chat` | Client (`lib/gemini.ts`) | Auth check → per-user rate limit (`usage`, 50 msg/day, fail-open) → global rate limit (`daily_usage` via `increment_daily_usage()`, 550 msg/day across all users, fail-open) → SYSTEM_PROMPT + memory (onboarding profile + inferred insights) → Gemini 2.5 Flash call → upsert `profiles.last_seen_at`. Also handles `titleOnly` mode (short title generation) — **counts against both rate limits, same as full chat**, no exemption. |
+| `chat` | Client (`lib/gemini.ts`) | Auth check → per-user rate limit (`usage`, 50 requests/day, fail-open) → global rate limit (`daily_usage` via `increment_daily_usage()`, 550 requests/day across all users, fail-open) → SYSTEM_PROMPT + memory (onboarding profile + inferred insights) → Gemini 2.5 Flash call → upsert `profiles.last_seen_at`. Also handles `titleOnly` mode (short title generation) — **counts against both rate limits, same as full chat**, no exemption. |
 | `save-onboarding-profile` | Client (`AuthContext`, flushed on auth events from a SecureStore draft) | Maps quiz answers (`choice_intensity` / `single_select`) to natural-language profile text via server-side wording maps, upserts into `user_memory` (`type='onboarding_profile'`). Unknown `questionId`s are silently skipped. |
 | `summarize` | Client (on chat close / AppState background) | Receives `conversationId` only (not `history`). Validates ownership against `conversations.user_id` (403 if mismatch). Reconstructs history server-side from `messages`. Skips summarization if conversation has fewer than 4 messages. Extracts memory → upsert `user_memory` via Gemini 2.5 Flash Lite. |
 | `send-reengagement-notifications` | pg_cron (18:00 UTC daily) | Requires `x-cron-secret` header matching `CRON_SECRET` env secret (401 if missing/wrong). Finds users with `last_seen_at > 24h`, sends push via Expo Push API. |
 
 **Rate limiting — two independent layers, both fail-open:**
-1. Per-user: `usage` table, 50 messages/day/user.
-2. Global: `daily_usage` table + `increment_daily_usage()` RPC, 550 messages/day across all users — sized against a bottom-up cost estimate (system prompt + growing history at `gemini-2.5-flash` pricing) that puts the real sustainable ceiling for the target budget around 350–370/day; 550 is a deliberate conservative buffer above that, not the actual budget number.
+1. Per-user: `usage` table, 50 requests/day/user.
+2. Global: 550 requests per day through the atomic `increment_daily_usage()` RPC. Both chat replies and generated titles count. Token usage and model pricing determine actual cost.
 
 ---
 
 ## Known Technical Debt
 
 - `keyboardVerticalOffset` hardcoded in `chat/[id].tsx` — intentional, device-specific visual fix.
-- `google-services.json` tracked in git — repo is private, accepted as temporary debt.
-- `supabase/migrations/` covers `profiles`, `user_memory`, `daily_usage` only — `conversations`, `messages`, and `usage` were applied manually via Supabase Dashboard and have no SQL migration file.
+- This repository is public. The Android Firebase client configuration in `google-services.json` belongs to the original MVP. Keep server credentials in Edge Function secrets.
 - Push notification delivery to a physical device has never been directly confirmed. The `send-reengagement-notifications` cron protection (`x-cron-secret`) and the Expo Push API call were verified to return `status: ok`, but that alone does not guarantee delivery — treat as unconfirmed until seen on a device.
 - `app/confirm.tsx` has hardcoded hex colors (`#534AB7`, `#0D1117`, `#A09DC0`) instead of `useTheme()` — violates the no-hardcoded-color rule. Pending fix.
 - SecureStore theme preference key is still `'umbra_theme'` (old app name) — kept intentionally to avoid resetting existing users' theme preference on rename.
-- `usage` table has no migration file (see above) despite being actively used in `chat/index.ts` for per-user rate limiting.
